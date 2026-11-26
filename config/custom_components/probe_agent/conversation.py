@@ -73,10 +73,24 @@ class ProbeAgent(conversation.ConversationEntity, conversation.AbstractConversat
         system_prompt = chat_log.content[0].content
         tools = []
         if chat_log.llm_api:
-            tools = [
-                {"name": t.name, "description": t.description}
-                for t in chat_log.llm_api.tools
-            ]
+            try:
+                from voluptuous_openapi import convert
+            except ImportError:
+                convert = None
+            for t in chat_log.llm_api.tools:
+                params = None
+                if convert is not None:
+                    try:
+                        params = convert(t.parameters)
+                    except Exception:  # noqa: BLE001
+                        params = None
+                tools.append(
+                    {
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": params or {"type": "object", "properties": {}},
+                    }
+                )
 
         script_path = Path(self.hass.config.path("probe_script.json"))
         script = []
