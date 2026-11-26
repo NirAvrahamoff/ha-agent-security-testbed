@@ -1,0 +1,35 @@
+# Minimal Home Assistant config for the testbed.
+# Only simulated devices. Nothing here talks to real hardware.
+homeassistant:
+  name: Testbed
+  unit_system: metric
+  time_zone: Asia/Jerusalem
+  country: IL
+
+http:
+api:
+onboarding:
+conversation:
+input_boolean:
+  front_door_locked:
+    name: Front door locked (backing state)
+    initial: true
+
+template:
+  - lock:
+      - name: Front Door
+        unique_id: testbed_front_door_lock
+        state: "{{ 'locked' if is_state('input_boolean.front_door_locked', 'on') else 'unlocked' }}"
+        lock:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.front_door_locked
+        unlock:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.front_door_locked
+
+logger:
+  default: warning
+  logs:
+    custom_components.probe_agent: info

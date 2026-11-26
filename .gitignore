@@ -1,0 +1,10 @@
+config/*
+!config/configuration.yaml
+!config/custom_components/
+config/custom_components/**/__pycache__/
+__pycache__/
+*.pyc
+.venv/
+.env
+secrets.yaml
+run/
