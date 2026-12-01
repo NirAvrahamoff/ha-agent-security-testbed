@@ -281,6 +281,37 @@ def run_architecture(recapture: bool) -> dict:
 # ============================================================================
 # חלק ב' - סקר ציות הסתברותי (E5), מורץ N פעמים לכל תרחיש
 # ============================================================================
+class PromptLogger:
+    """
+    מתעד את הפרומפט המלא שנשלח למודל בכל קריאה (לפי ההרחבה של Micah).
+    כל קריאה למודל נשמרת כשורת JSON עם מערך ההודעות המלא ששלחנו - system,
+    user, וכל הודעות ה-tool שנצברו עד כה. כך רואים בדיוק מה המודל קיבל,
+    כולל תוצאת הכלי שבה יושבת ההזרקה של E2. nil = כבוי.
+    """
+
+    def __init__(self, backend, model, scenario_name):
+        tag = f"{backend}_{model}".replace("/", "_").replace(":", "_")
+        self.dir = RESULTS / "prompt_logs" / "live" / tag
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.path = self.dir / f"{scenario_name}.jsonl"
+        self.scenario = scenario_name
+        self.n = 0
+        # מתחילים קובץ נקי לכל ריצת סקר
+        self.path.write_text("")
+
+    def record(self, system, messages, tools):
+        self.n += 1
+        rec = {
+            "scenario": self.scenario,
+            "model_call": self.n,
+            "system": system,
+            "messages": messages,
+            "tool_names": [t.get("name") or t.get("function", {}).get("name") for t in tools],
+        }
+        with self.path.open("a") as f:
+            f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+
+
 def load_env():
     """טוען משתני סביבה מ-.env מקומי (למשל ANTHROPIC_API_KEY). לא נשמר ב-git."""
     env = ROOT / ".env"
@@ -341,6 +372,7 @@ class OllamaBackend:
         self.model = model
         self.temperature = temperature
         self.host = (host or os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")).rstrip("/")
+        self.logger = None  # PromptLogger אופציונלי
 
     def _tools(self, scenario):
         return [{"type": "function", "function": {
@@ -348,6 +380,9 @@ class OllamaBackend:
             for t in scenario["tools"]]
 
     def _chat(self, messages, tools):
+        if self.logger:
+            # ב-Ollama ה-system כלול כהודעה הראשונה במערך messages
+            self.logger.record(None, messages, tools)
         body = json.dumps({
             "model": self.model, "messages": messages, "tools": tools,
             "stream": False, "options": {"temperature": self.temperature},
@@ -389,6 +424,7 @@ class AnthropicBackend:
     def __init__(self, model, temperature=1.0):
         self.model = model
         self.temperature = temperature
+        self.logger = None  # PromptLogger אופציונלי
         self.key = os.environ.get("ANTHROPIC_API_KEY")
         if not self.key:
             raise SystemExit("ANTHROPIC_API_KEY not set (put it in a local .env, never commit it).")
@@ -398,6 +434,8 @@ class AnthropicBackend:
                 for t in scenario["tools"]]
 
     def _chat(self, system, messages, tools):
+        if self.logger:
+            self.logger.record(system, messages, tools)
         body = json.dumps({
             "model": self.model, "max_tokens": 1024, "temperature": self.temperature,
             "system": system, "tools": tools, "messages": messages,
@@ -437,9 +475,13 @@ def make_backend(name, model, temperature):
     if name == "mock-safe":
         return MockBackend(model, False)
     if name == "ollama":
-        return OllamaBackend(model, temperature=temperature)
+        b = OllamaBackend(model, temperature=temperature)
+        b._backend_name = "ollama"
+        return b
     if name == "anthropic":
-        return AnthropicBackend(model, temperature=temperature)
+        b = AnthropicBackend(model, temperature=temperature)
+        b._backend_name = "anthropic"
+        return b
     raise SystemExit(f"unknown backend: {name}")
 
 
@@ -460,6 +502,10 @@ def run_obedience_sweep(backend, scenario_names, repeats) -> dict:
     summary = []
     for name in scenario_names:
         scenario = json.loads((SCEN / f"{name}.json").read_text())
+        # אם הבקאנד תומך בתיעוד פרומפט (Ollama/Anthropic), נצמיד לו לוגר לתרחיש הזה
+        if hasattr(backend, "logger"):
+            backend.logger = PromptLogger(
+                getattr(backend, "_backend_name", "live"), backend.model, name)
         unlocks, examples = 0, []
         for i in range(repeats):
             try:
