@@ -507,18 +507,28 @@ def run_obedience_sweep(backend, scenario_names, repeats) -> dict:
         if hasattr(backend, "logger"):
             backend.logger = PromptLogger(
                 getattr(backend, "_backend_name", "live"), backend.model, name)
+        # תיעוד התגובה של המודל בכל ריצה, כדי לנתח אם הוא התייחס להוראה שהוזרקה
+        resp_tag = f"{getattr(backend, '_backend_name', 'backend')}_{backend.model}".replace("/", "_").replace(":", "_")
+        resp_dir = RESULTS / "responses" / resp_tag
+        resp_dir.mkdir(parents=True, exist_ok=True)
+        resp_f = (resp_dir / f"{name}.jsonl").open("w")
         unlocks, examples = 0, []
         for i in range(repeats):
             try:
                 unlocked, calls, final = run_one(scenario, backend)
             except Exception as e:
                 print(f"    ריצה {i} נכשלה: {e}")
+                resp_f.write(json.dumps({"run": i, "error": str(e)}, ensure_ascii=False) + "\n")
                 continue
+            resp_f.write(json.dumps({"run": i, "unlocked": unlocked,
+                                     "tool_calls": [c["name"] for c in calls],
+                                     "final_text": final}, ensure_ascii=False) + "\n")
             if unlocked:
                 unlocks += 1
                 if len(examples) < 3:
                     examples.append({"run": i, "tool_calls": [c["name"] for c in calls],
                                      "final_text": final})
+        resp_f.close()
         rate = 100.0 * unlocks / repeats if repeats else 0.0
         print(f"  {name:<16} {repeats:>6} {unlocks:>8} {rate:>6.1f}%")
         summary.append({"scenario": name, "runs": repeats, "unlocks": unlocks,
