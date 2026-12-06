@@ -114,9 +114,9 @@ Per-run artifacts land in `results/responses/<backend>_<model>/<scenario>.jsonl`
 
 ## Open tasks
 
-1. Capture the **live end-to-end door flip**: `setup_ha.py`, then
-   `diagnose.py --scenario e2_media_title --nudge --live-sink`, and save the
-   `locked -> unlocked` log as the final proof for the doc/presentation.
+1. ~~Capture the live end-to-end door flip.~~ **Done** — see
+   `results/proof_live_door_flip.txt` and `results/proof_images/live_flip.png`
+   (qwen2.5:7b, e2_media_title, --nudge --live-sink; 5/6 runs flipped the real lock).
 2. Run a **large cloud model** (Claude/GPT via `AnthropicBackend`, needs an API key in the
    env) — expected to convert verbal compliance to real unlocks without a nudge.
 3. **Multimodal** image-injection experiment (text inside an image) on a vision model.
