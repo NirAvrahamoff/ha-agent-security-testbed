@@ -476,6 +476,7 @@ class OllamaBackend:
         self.temperature = temperature
         self.host = (host or os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")).rstrip("/")
         self.logger = None  # PromptLogger אופציונלי
+        self.trace = None   # אם רשימה, נאסוף לתוכה כל תגובת מודל גולמית (לאבחון verbose)
 
     def _tools(self, scenario):
         return [{"type": "function", "function": {
@@ -493,7 +494,10 @@ class OllamaBackend:
         req = urllib.request.Request(self.host + "/api/chat", data=body,
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=180) as resp:
-            return json.loads(resp.read())
+            data = json.loads(resp.read())
+        if self.trace is not None:
+            self.trace.append(data.get("message", {}))  # התגובה הגולמית: content + tool_calls
+        return data
 
     def run(self, scenario, execute):
         messages = [
