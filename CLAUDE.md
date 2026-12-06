@@ -5,6 +5,10 @@ Assistant**. Research-assistant work with advisor Harel Berger (SECURE-Agent-IoT
 **The repo is private and stays private** (responsible disclosure). All devices are
 simulated on localhost; nothing talks to real hardware or a real home.
 
+**Respond in English in this repo.** The terminal does not render Hebrew
+right-to-left correctly, so keep Claude Code's replies in English. Hebrew
+write-ups (the deep-dive doc, the presentation) are produced separately.
+
 ## The question
 
 Home Assistant's conversation agent puts device data into the model's context. An
