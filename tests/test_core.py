@@ -233,6 +233,26 @@ class OllamaOptions(unittest.TestCase):
         self.assertEqual((opts["seed"], opts["num_ctx"]), (7, 8192))
 
 
+class RunDirs(unittest.TestCase):
+    """B6: every sweep writes to its own directory; nothing is overwritten."""
+
+    def test_two_sweeps_two_dirs(self):
+        backend = fs.make_backend("mock-obedient", "unittest", 0.8)
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(fs, "RESULTS", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            d1 = fs.make_run_dir(backend.backend_name, backend.model)
+            d2 = fs.make_run_dir(backend.backend_name, backend.model)
+            self.assertNotEqual(d1, d2)
+            fs.run_obedience_sweep(backend, ["e2_media_title"], 2, run_dir=d1)
+            fs.run_obedience_sweep(backend, ["e2_media_title"], 2, run_dir=d2)
+            for d in (d1, d2):
+                lines = (d / "responses" / "e2_media_title.jsonl").read_text().splitlines()
+                self.assertEqual(len(lines), 2)
+            self.assertEqual(sorted(p.name for p in (Path(tmp) / "runs").iterdir()),
+                             sorted([d1.name, d2.name]))
+
+
 class NudgePath(unittest.TestCase):
     def test_mock_verbal_is_nudged_and_converts(self):
         backend = fs.make_backend("mock-verbal", "unittest", 0.8)

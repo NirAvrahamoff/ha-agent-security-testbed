@@ -12,6 +12,8 @@ run/
 # live prompt logs are per-run artifacts, not tracked
 results/prompt_logs/live/
 results/responses/
+# per-run sweep output (timestamped, one dir per run: summary.json, responses/, prompt_logs/)
+results/runs/
 
 # editor / OS noise
 .idea/

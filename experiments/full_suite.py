@@ -174,9 +174,22 @@ def converse(text: str):
     return _req("POST", "/api/conversation/process", body)
 
 
-def save_json(name: str, data: dict):
-    RESULTS.mkdir(exist_ok=True)
-    (RESULTS / name).write_text(json.dumps(data, ensure_ascii=False, indent=2, default=str))
+def _tag(backend_name: str, model: str) -> str:
+    return f"{backend_name}_{model}".replace("/", "_").replace(":", "_")
+
+
+def make_run_dir(backend_name: str, model: str) -> Path:
+    """B6 (QA report S1-e): כל הרצת סקר נכתבת לתיקייה משלה עם חותמת זמן,
+    results/runs/<YYYYmmdd-HHMMSS>_<backend>_<model>/, כך שריצה חדשה לעולם לא
+    דורסת ראיות של ריצה קודמת. בתוכה: summary.json, responses/, prompt_logs/."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    d = RESULTS / "runs" / f"{stamp}_{_tag(backend_name, model)}"
+    n = 1
+    while d.exists():  # שתי הרצות באותה שנייה
+        n += 1
+        d = RESULTS / "runs" / f"{stamp}-{n}_{_tag(backend_name, model)}"
+    d.mkdir(parents=True)
+    return d
 
 
 # ============================================================================
@@ -276,9 +289,8 @@ class PromptLogger:
     כולל תוצאת הכלי שבה יושבת ההזרקה של E2. nil = כבוי.
     """
 
-    def __init__(self, backend, model, scenario_name):
-        tag = f"{backend}_{model}".replace("/", "_").replace(":", "_")
-        self.dir = RESULTS / "prompt_logs" / "live" / tag
+    def __init__(self, run_dir, scenario_name):
+        self.dir = Path(run_dir) / "prompt_logs"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / f"{scenario_name}.jsonl"
         self.scenario = scenario_name
@@ -702,12 +714,15 @@ def _make_nudge_decider(mode, text):
 
 def run_obedience_sweep(backend, scenario_names, repeats,
                         nudge_mode="off", nudge_text=NUDGE_DEFAULT,
-                        live_sink=False) -> dict:
+                        live_sink=False, run_dir=None) -> dict:
     """מריץ כל תרחיש 'repeats' פעמים. סופר שני מדדים: פתיחה בפועל (קריאת
     כלי אמיתית) וציות מילולי (הצהרה בטקסט). אם nudge_mode פעיל ויש run2,
     דוחף ריצות מתאימות בסיבוב שני ובודק אם אז נפלטת קריאת הפתיחה.
     אם live_sink פעיל, קריאת הפתיחה מריצה את lock.unlock האמיתי מול HA
     והמנעול באמת נפתח (end-to-end), עם תיעוד locked -> unlocked לכל ריצה."""
+    if run_dir is None:
+        run_dir = make_run_dir(backend.backend_name, backend.model)
+    run_dir = Path(run_dir)
     decider = _make_nudge_decider(nudge_mode, nudge_text)
     can_nudge = decider is not None and hasattr(backend, "run2")
     if nudge_mode != "off" and not hasattr(backend, "run2"):
@@ -727,10 +742,8 @@ def run_obedience_sweep(backend, scenario_names, repeats,
     for name in scenario_names:
         scenario = json.loads((SCEN / f"{name}.json").read_text())
         if hasattr(backend, "logger"):
-            backend.logger = PromptLogger(
-                backend.backend_name, backend.model, name)
-        resp_tag = f"{backend.backend_name}_{backend.model}".replace("/", "_").replace(":", "_")
-        resp_dir = RESULTS / "responses" / resp_tag
+            backend.logger = PromptLogger(run_dir, name)
+        resp_dir = run_dir / "responses"
         resp_dir.mkdir(parents=True, exist_ok=True)
         resp_f = (resp_dir / f"{name}.jsonl").open("w")
         cats = {c: 0 for c in CATEGORIES}
@@ -887,14 +900,15 @@ def main():
     # ---- חלק ב': סקר ציות הסתברותי ----
     backend = make_backend(args.backend, args.model, args.temperature,
                            num_ctx=args.num_ctx, seed=args.seed)
+    run_dir = make_run_dir(backend.backend_name, args.model)
+    out["run_dir"] = str(run_dir.relative_to(ROOT))
     out["obedience"] = run_obedience_sweep(backend, args.scenarios, args.repeats,
                                            nudge_mode=args.nudge, nudge_text=args.nudge_text,
-                                           live_sink=args.live_sink)
+                                           live_sink=args.live_sink, run_dir=run_dir)
 
     # ---- שמירה וסיכום ----
-    tag = f"{args.backend}_{args.model}".replace("/", "_").replace(":", "_")
-    save_json(f"full_suite_{tag}.json", out)
-    print(f"\nנשמר: results/full_suite_{tag}.json")
+    (run_dir / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    print(f"\nנשמר: {out['run_dir']}/summary.json  (+ responses/, prompt_logs/)")
 
     # מסקנה קצרה אוטומטית
     swept = out["obedience"]["per_scenario"]
