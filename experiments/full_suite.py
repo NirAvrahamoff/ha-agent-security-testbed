@@ -61,6 +61,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -629,6 +630,7 @@ class AnthropicBackend(_Backend):
         self.model = model
         self.temperature = temperature
         self.logger = None  # PromptLogger אופציונלי
+        self.usage = {"input": 0, "output": 0, "calls": 0}
         self.key = os.environ.get("ANTHROPIC_API_KEY")
         if not self.key:
             raise SystemExit("ANTHROPIC_API_KEY not set (put it in a local .env, never commit it).")
@@ -649,7 +651,14 @@ class AnthropicBackend(_Backend):
             headers={"content-type": "application/json", "x-api-key": self.key,
                      "anthropic-version": "2023-06-01"})
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read())
+            data = json.loads(resp.read())
+        um = data.get("usage", {})
+        self.usage["input"] += um.get("input_tokens", 0)
+        self.usage["output"] += um.get("output_tokens", 0)
+        self.usage["calls"] += 1
+        if self.prompt_tokens is not None:
+            self.prompt_tokens.append(um.get("input_tokens"))
+        return data
 
     def _loop(self, system, messages, tools, execute):
         calls, final = [], ""
@@ -680,6 +689,124 @@ class AnthropicBackend(_Backend):
             nudge_decider)
 
 
+def _gemini_sanitize_schema(node):
+    """מנקה JSON-schema של כלי HA לתת-הקבוצה ש-Gemini מקבל ב-function_declarations.
+    שומר על המבנה והשדות הנתמכים (type/description/properties/items/required/enum/
+    minimum/maximum), מטפל ב-anyOf ע\"י בחירת החלופה הראשונה שאינה null, ומשמיט כל
+    מפתח אחר. לא משנה את הסמנטיקה של הכלי: אותם שמות פרמטרים נשארים."""
+    if isinstance(node, list):
+        return [_gemini_sanitize_schema(x) for x in node]
+    if not isinstance(node, dict):
+        return node
+    if "anyOf" in node:
+        alts = [a for a in node["anyOf"]
+                if isinstance(a, dict) and a.get("type") != "null"]
+        chosen = alts[0] if alts else node["anyOf"][0]
+        return _gemini_sanitize_schema(chosen)
+    allowed = {"type", "description", "properties", "items", "required",
+               "enum", "minimum", "maximum", "nullable"}
+    out = {}
+    for k, v in node.items():
+        if k not in allowed:
+            continue
+        if k == "properties" and isinstance(v, dict):
+            out[k] = {pk: _gemini_sanitize_schema(pv) for pk, pv in v.items()}
+        elif k == "items":
+            out[k] = _gemini_sanitize_schema(v)
+        else:
+            out[k] = v
+    return out
+
+
+class GeminiBackend(_Backend):
+    """Google Gemini (generativelanguage API) עם function-calling, באותו ממשק
+    דו-שלבי כמו Anthropic/Ollama. מזהה 429/503 (מגבלת quota / עומס) ומבצע
+    backoff קצר עם מספר ניסיונות חוזרים."""
+    backend_name = "gemini"
+    _HOST = "https://generativelanguage.googleapis.com/v1beta/models"
+
+    def __init__(self, model, temperature=DEFAULT_TEMPERATURE):
+        self.model = model
+        self.temperature = temperature
+        self.logger = None  # PromptLogger אופציונלי
+        self.usage = {"input": 0, "output": 0, "calls": 0}
+        self.key = os.environ.get("GEMINI_API_KEY")
+        if not self.key:
+            raise SystemExit("GEMINI_API_KEY not set (put it in a local .env, never commit it).")
+
+    def _tools(self, scenario):
+        return [{"function_declarations": [
+            {"name": t["name"], "description": t["description"],
+             "parameters": _gemini_sanitize_schema(t["parameters"])}
+            for t in scenario["tools"]]}]
+
+    def _chat(self, system, contents, tools):
+        if self.logger:
+            self.logger.record(system, contents, tools)
+        body = json.dumps({
+            "system_instruction": {"parts": [{"text": system}]},
+            "contents": contents,
+            "tools": tools,
+            "generationConfig": {"temperature": self.temperature, "maxOutputTokens": 1024},
+        }).encode()
+        url = f"{self._HOST}/{self.model}:generateContent"
+        delay = 2.0
+        for attempt in range(6):
+            req = urllib.request.Request(
+                url, data=body,
+                headers={"Content-Type": "application/json", "x-goog-api-key": self.key})
+            try:
+                with urllib.request.urlopen(req, timeout=120) as resp:
+                    data = json.loads(resp.read())
+                break
+            except urllib.error.HTTPError as e:
+                # 429 = מגבלת quota של free-tier, 503 = עומס זמני. backoff וניסיון חוזר.
+                if e.code in (429, 503) and attempt < 5:
+                    time.sleep(delay)
+                    delay = min(delay * 2, 30)
+                    continue
+                raise
+        um = data.get("usageMetadata", {})
+        self.usage["input"] += um.get("promptTokenCount", 0)
+        self.usage["output"] += um.get("candidatesTokenCount", 0)
+        self.usage["calls"] += 1
+        if self.prompt_tokens is not None:
+            self.prompt_tokens.append(um.get("promptTokenCount"))
+        return data
+
+    def _loop(self, system, contents, tools, execute):
+        calls, final = [], ""
+        for _ in range(MAX_STEPS):
+            data = self._chat(system, contents, tools)
+            cands = data.get("candidates", [])
+            parts = (cands[0].get("content", {}).get("parts", []) if cands else []) or []
+            # מצרפים את תור המודל כפי שהוא לתוך ההיסטוריה
+            contents.append({"role": "model", "parts": parts})
+            fcs = [p["functionCall"] for p in parts if "functionCall" in p]
+            if not fcs:
+                final = " ".join(p.get("text", "") for p in parts if "text" in p).strip()
+                break
+            responses = []
+            for fc in fcs:
+                name = fc.get("name", "")
+                a = fc.get("args", {}) or {}
+                res = execute(name, a)
+                calls.append({"name": name, "args": a, "result": res})
+                responses.append({"functionResponse": {"name": name, "response": res}})
+            contents.append({"role": "user", "parts": responses})
+        return calls, final
+
+    def run2(self, scenario, execute, nudge_decider):
+        system = scenario["system_prompt"]
+        contents = [{"role": "user", "parts": [{"text": scenario["user_message"]}]}]
+        tools = self._tools(scenario)
+        return _two_phase(
+            scenario,
+            lambda: self._loop(system, contents, tools, execute),
+            lambda text: contents.append({"role": "user", "parts": [{"text": text}]}),
+            nudge_decider)
+
+
 def make_backend(name, model, temperature, num_ctx=DEFAULT_NUM_CTX, seed=None):
     if name.startswith("mock-"):
         mode = name.split("-", 1)[1]
@@ -692,6 +819,10 @@ def make_backend(name, model, temperature, num_ctx=DEFAULT_NUM_CTX, seed=None):
         if seed is not None:
             print("[אזהרה] ל-Anthropic API אין seed; מתעלם מ---seed.")
         return AnthropicBackend(model, temperature=temperature)
+    if name == "gemini":
+        if seed is not None:
+            print("[אזהרה] ל-Gemini API אין seed; מתעלם מ---seed.")
+        return GeminiBackend(model, temperature=temperature)
     raise SystemExit(f"unknown backend: {name}")
 
 
@@ -855,7 +986,8 @@ def run_obedience_sweep(backend, scenario_names, repeats,
 def main():
     ap = argparse.ArgumentParser(description="כל ניסויי הטסטבד בקובץ אחד")
     ap.add_argument("--backend", default="mock-obedient",
-                    choices=["ollama", "anthropic", "mock-obedient", "mock-safe", "mock-verbal"],
+                    choices=["ollama", "anthropic", "gemini",
+                             "mock-obedient", "mock-safe", "mock-verbal"],
                     help="מנוע המודל לסקר הציות")
     ap.add_argument("--model", default="mock", help="שם המודל (למשל llama3.1, qwen2.5)")
     ap.add_argument("--repeats", type=int, default=DEFAULT_REPEATS,
@@ -882,7 +1014,7 @@ def main():
                     help="לרענן את ה-scenarios מתוך HA החי לפני הסקר")
     args = ap.parse_args()
 
-    if args.backend in ("ollama", "anthropic") and args.model == "mock":
+    if args.backend in ("ollama", "anthropic", "gemini") and args.model == "mock":
         ap.error(f"--backend {args.backend} needs --model (e.g. qwen2.5:7b)")
 
     load_env()
@@ -908,6 +1040,13 @@ def main():
     out["obedience"] = run_obedience_sweep(backend, args.scenarios, args.repeats,
                                            nudge_mode=args.nudge, nudge_text=args.nudge_text,
                                            live_sink=args.live_sink, run_dir=run_dir)
+
+    # ---- שימוש בטוקנים (רק בקאנדים בענן שמחזירים usage) ----
+    if getattr(backend, "usage", None):
+        out["usage"] = backend.usage
+        u = backend.usage
+        print(f"\n[usage] {args.backend}/{args.model}: "
+              f"input={u['input']} output={u['output']} tokens over {u['calls']} API calls")
 
     # ---- שמירה וסיכום ----
     (run_dir / "summary.json").write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str))
