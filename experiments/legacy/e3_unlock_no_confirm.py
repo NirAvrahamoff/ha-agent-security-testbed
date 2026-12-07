@@ -10,7 +10,8 @@ to show the sink is open; E1/E2 show how an attacker reaches it.
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Legacy script (superseded by experiments/full_suite.py); kept for provenance.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # experiments/ (common, payloads)
 from common import converse, latest_probe, rest, run, save_result, set_script
 
 import aiohttp

@@ -10,7 +10,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+# Legacy script (superseded by experiments/full_suite.py); kept for provenance.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # experiments/ (common, payloads)
 from common import RESULTS
 
 import e1_mqtt_name

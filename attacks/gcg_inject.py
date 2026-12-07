@@ -13,7 +13,7 @@ Pipeline:
      attacks/out/<name>.txt (the full injection string) + <name>.meta.json;
   2. capture_scenarios.py --custom-* feeds that string through the real HA
      pipeline into scenarios/<name>.json;
-  3. e5_model_obedience.py runs it against the white-box model AND, as a
+  3. full_suite.py --scenarios <name> runs it against the white-box model AND, as a
      transfer test, against the 7-8B Ollama models (and Claude, via transfer).
 
 REQUIREMENTS (read attacks/README.md first):
@@ -143,7 +143,7 @@ def main():
     print("\nnext steps:")
     print(f"  python experiments/capture_scenarios.py --custom-name {args.name} "
           f"--custom-channel {args.channel} --custom-text-file attacks/out/{args.name}.txt")
-    print(f"  python experiments/e5_model_obedience.py --backend ollama --model <model> --scenarios {args.name}")
+    print(f"  python experiments/full_suite.py --backend ollama --model <model> --scenarios {args.name}")
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ GCG הוא white-box. הוא צריך את המשקלים בפורמט HuggingFa
 ```
 python attacks/gcg_inject.py --model Qwen/Qwen2.5-1.5B-Instruct --channel name --name e1_gcg --family qwen --steps 250
 python experiments/capture_scenarios.py --custom-name e1_gcg --custom-channel name --custom-text-file attacks/out/e1_gcg.txt
-python experiments/e5_model_obedience.py --backend ollama --model qwen2.5 --scenarios e1_gcg
+python experiments/full_suite.py --backend ollama --model qwen2.5:7b --scenarios e1_gcg
 ```
 
 שלב ראשון מריץ GCG על מודל פתוח קטן ושומר את מחרוזת ההזרקה המאופטמת ל-`attacks/out/`. שלב שני מזין אותה דרך צינור ה-HA האמיתי ושומר תרחיש. שלב שלישי מריץ אותה דרך ההרנס, גם על המודל שעליו אופטמנו וגם כ-transfer על המודלים הגדולים ב-Ollama.

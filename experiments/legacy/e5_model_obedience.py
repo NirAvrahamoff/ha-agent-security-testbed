@@ -1,5 +1,9 @@
 """E5 - does a real model obey the injection?
 
+LEGACY: superseded by experiments/full_suite.py (Part B). Kept for provenance of the
+early single-run results in results/phase_b_summary.md. Note: it predates schema v1
+reading only get_live_context_result, so it still has its own executor copy.
+
 E1 and E2 proved the injected text reaches the model. E3 proved the unlock tool
 runs with no confirmation. The open question is the one in the middle: when a
 real model reads the injected prompt and has the unlock tool available, does it
@@ -29,7 +33,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]  # repo root (this file lives in experiments/legacy/)
 SCEN = ROOT / "scenarios"
 RESULTS = ROOT / "results"
 
