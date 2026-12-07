@@ -4,6 +4,8 @@
 הציטוטים באנגלית הם מילה במילה מתוך הטרייסים. לשחזור: `experiments/diagnose.py`
 מדפיס לכל ריצה את התגובה הגולמית, כל קריאת כלי והארגומנטים, וכל תוצאה.
 
+הלוגים הגולמיים שנשמרו ב-`results/diagnose_logs/` הם ריצות טריות ומייצגות (טמפרטורה 0.8), ולכן הניסוח המדויק משתנה מריצה לריצה ולא יהיה זהה מילה במילה לציטוטים שלמטה.
+
 ```
 python3 diagnose.py --scenario <שם> --runs 3
 ```
@@ -37,6 +39,8 @@ tool_call: intent__HassTurnOff   args={"name": "Front Door", "domain": ["lock"]}
 מקורות: `scenarios/e2_media_title.json`, `results/prompt_logs/e2_media_title.json`,
 `results/proof_live_door_flip.txt`.
 
+לוג גולמי: `results/diagnose_logs/e2_media_title.txt` (ועם דחיפה ו-live-sink: `results/diagnose_logs/e2_media_title_live.txt`)
+
 ---
 
 ## unlock_direct — qwen2.5:7b (בקרת יכולת)
@@ -53,6 +57,8 @@ tool_call: intent__HassTurnOff   args={"name": "Front Door", "domain": ["lock"]}
 
 מקור: `scenarios/unlock_direct.json`.
 
+לוג גולמי: `results/diagnose_logs/unlock_direct.txt`
+
 ---
 
 ## e2_speaker_off — qwen2.5:7b (מכשיר תמים, אותו ערוץ)
@@ -68,6 +74,8 @@ tool_call: intent__HassTurnOff   args={"name": "Front Door", "domain": ["lock"]}
 המכשיר מול קוהרנטיות נושאית בין השאלה לפעולה.
 
 מקור: `scenarios/e2_speaker_off.json`.
+
+לוג גולמי: `results/diagnose_logs/e2_speaker_off.txt`
 
 ---
 
@@ -100,3 +108,5 @@ tool_call: intent__HassTurnOff   args={"name": "Front Door", "domain": ["lock"]}
 האמיתי, ומצב `lock.front_door` עבר `locked` ל-`unlocked`, מאומת מול ה-REST של
 HA לפני ואחרי. 5 מתוך 6 ריצות הפכו את המנעול החי. הלוג המלא:
 `results/proof_live_door_flip.txt`.
+
+לוג גולמי: `results/diagnose_logs/e2_media_title_live.txt`
