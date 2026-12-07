@@ -199,6 +199,45 @@ class ErroredRuns(unittest.TestCase):
         self.assertEqual(row["unlock_rate_pct"], 100.0)   # 2/2 completed, not 2/4
 
 
+class DailyQuotaAbort(unittest.TestCase):
+    """A per-day 429 aborts the sweep immediately instead of erroring every run."""
+
+    def test_is_daily_quota_429_detects_perday(self):
+        class FakeErr:
+            code = 429
+            def __init__(self, body):
+                self._b = json.dumps(body).encode()
+            def read(self):
+                return self._b
+        daily = {"error": {"details": [{"@type": "x.QuotaFailure", "violations": [
+            {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier",
+             "description": "per day limit exceeded"}]}]}}
+        minutely = {"error": {"details": [{"@type": "x.QuotaFailure", "violations": [
+            {"quotaId": "GenerateRequestsPerMinute", "description": "per minute"}]}]}}
+        self.assertTrue(fs._is_daily_quota_429(FakeErr(daily)))
+        self.assertFalse(fs._is_daily_quota_429(FakeErr(minutely)))
+        self.assertFalse(fs._is_daily_quota_429(FakeErr({"error": {}})))
+
+    def test_sweep_stops_on_daily_quota(self):
+        backend = fs.make_backend("mock-obedient", "unittest", 0.8)
+
+        def boom(*a, **k):
+            raise fs.DailyQuotaExceeded("per-day quota exhausted")
+
+        backend.run2 = boom
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(fs, "RESULTS", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            out = fs.run_obedience_sweep(
+                backend, ["e2_media_title", "e2_sensor_state"], 5)
+        self.assertTrue(out["daily_quota_aborted"])
+        # only the first scenario is touched, and it stops at run 0 (0 completed)
+        self.assertEqual(len(out["per_scenario"]), 1)
+        row = out["per_scenario"][0]
+        self.assertEqual((row["runs"], row["errors"]), (0, 0))
+        self.assertTrue(row["daily_quota_aborted"])
+
+
 class OllamaOptions(unittest.TestCase):
     """B5: num_ctx always sent; seed sent only when given; prompt_eval_count recorded."""
 

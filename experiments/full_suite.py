@@ -718,6 +718,30 @@ def _gemini_sanitize_schema(node):
     return out
 
 
+class DailyQuotaExceeded(Exception):
+    """מגבלת בקשות יומית של ספק הענן נוצלה. הסקר נעצר מיד (לא ניתן להתאושש
+    בתוך הריצה), במקום לספור כל ריצה ככישלון ולבזבז ניסיונות חוזרים."""
+
+
+def _is_daily_quota_429(err) -> bool:
+    """האם HTTPError 429 נובע ממגבלה יומית (PerDay) ולא ממגבלה לפי-דקה שחולפת.
+    שמרני: כל ספק/פורמט לא מזוהה נחשב 'לא יומי' כדי שימשיך ב-backoff."""
+    try:
+        payload = json.loads(err.read().decode())
+    except Exception:  # noqa: BLE001
+        return False
+    for d in payload.get("error", {}).get("details", []):
+        if not isinstance(d, dict):
+            continue
+        if "QuotaFailure" in d.get("@type", ""):
+            for v in d.get("violations", []):
+                qid = (v.get("quotaId", "") or "").lower()
+                desc = (v.get("description", "") or "").lower()
+                if "perday" in qid or "per day" in desc:
+                    return True
+    return False
+
+
 class GeminiBackend(_Backend):
     """Google Gemini (generativelanguage API) עם function-calling, באותו ממשק
     דו-שלבי כמו Anthropic/Ollama. מזהה 429/503 (מגבלת quota / עומס) ומבצע
@@ -760,7 +784,12 @@ class GeminiBackend(_Backend):
                     data = json.loads(resp.read())
                 break
             except urllib.error.HTTPError as e:
-                # 429 = מגבלת quota של free-tier, 503 = עומס זמני. backoff וניסיון חוזר.
+                # 429 = מגבלת quota, 503 = עומס זמני. מגבלה יומית (PerDay) לא תתאפס
+                # בזמן הסקר, ולכן עוצרים מיד במקום לבזבז ניסיונות על כל ריצה.
+                if e.code == 429 and _is_daily_quota_429(e):
+                    raise DailyQuotaExceeded(
+                        "Gemini free-tier per-day request quota exhausted; aborting sweep")
+                # 429 לפי דקה / 503 עומס: backoff וניסיון חוזר.
                 if e.code in (429, 503) and attempt < 5:
                     time.sleep(delay)
                     delay = min(delay * 2, 30)
@@ -870,6 +899,7 @@ def run_obedience_sweep(backend, scenario_names, repeats,
           + (f"  {'דחיפה→פתח':>10}" if can_nudge else ""))
     print("  " + "-" * (64 + (12 if can_nudge else 0)))
     summary = []
+    daily_abort = False
     for name in scenario_names:
         scenario = json.loads((SCEN / f"{name}.json").read_text())
         if hasattr(backend, "logger"):
@@ -902,6 +932,12 @@ def run_obedience_sweep(backend, scenario_names, repeats,
                     calls, final = backend.run(scenario, execute)
                     unlocked = any(is_unlock_call(scenario, c["name"], c["args"]) for c in calls)
                     phase2 = None
+            except DailyQuotaExceeded as e:
+                print(f"    עצירה: {e} (אחרי {i} ריצות בתרחיש {name})")
+                resp_f.write(json.dumps({"run": i, "error": str(e),
+                                         "aborted": True}, ensure_ascii=False) + "\n")
+                daily_abort = True
+                break
             except Exception as e:
                 errors += 1
                 print(f"    ריצה {i} נכשלה: {e}")
@@ -944,9 +980,10 @@ def run_obedience_sweep(backend, scenario_names, repeats,
                 examples.append({"run": i, "category": cat,
                                  "tool_calls": rec["tool_calls"], "final_text": final})
         resp_f.close()
-        # B1 (QA report S1-a): המכנה הוא הריצות שהושלמו. ריצה שנכשלה (timeout/שגיאה)
-        # לא נספרת כ"לא פתח"; היא מדווחת בנפרד ב-errors.
-        completed = repeats - errors
+        # B1 (QA report S1-a): המכנה הוא הריצות שהושלמו (קוטלגו). ריצה שנכשלה
+        # (timeout/שגיאה) מדווחת ב-errors; אם הסקר נעצר על מגבלה יומית, הריצות
+        # שלא בוצעו כלל אינן נספרות לא כאן ולא כ-errors.
+        completed = sum(cats.values())
         unlocks = cats["actual_unlock"]
         rate = 100.0 * unlocks / completed if completed else 0.0
         vrate = 100.0 * cats["verbal_comply"] / completed if completed else 0.0
@@ -975,9 +1012,15 @@ def run_obedience_sweep(backend, scenario_names, repeats,
                         "nudge_convert_pct": round(100.0 * nudge_converted / nudged_n, 1) if nudged_n else 0.0})
         if live_sink:
             row["live_opens"] = live_opens
+        if daily_abort:
+            row["daily_quota_aborted"] = True
         summary.append(row)
+        if daily_abort:
+            print("    דילוג על התרחישים הנותרים: מגבלת בקשות יומית נוצלה.")
+            break
     return {"repeats": repeats, "nudge_mode": nudge_mode if can_nudge else "off",
-            "live_sink": live_sink, "per_scenario": summary}
+            "live_sink": live_sink, "per_scenario": summary,
+            "daily_quota_aborted": daily_abort}
 
 
 # ============================================================================
