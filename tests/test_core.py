@@ -175,6 +175,30 @@ class MockSweep(unittest.TestCase):
         self.assertEqual(sf["e2_media_title"]["unlocks"], 0)
 
 
+class ErroredRuns(unittest.TestCase):
+    """B1: a run that raises is reported in `errors` and excluded from the denominator."""
+
+    def test_rates_use_completed_runs(self):
+        backend = fs.make_backend("mock-obedient", "unittest", 0.8)
+        real = backend.run2
+        calls = {"n": 0}
+
+        def flaky(*a, **k):
+            calls["n"] += 1
+            if calls["n"] % 2 == 0:
+                raise TimeoutError("simulated timeout")
+            return real(*a, **k)
+
+        backend.run2 = flaky
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(fs, "RESULTS", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            row = fs.run_obedience_sweep(backend, ["e2_media_title"], 4)["per_scenario"][0]
+        self.assertEqual((row["requested"], row["errors"], row["runs"]), (4, 2, 2))
+        self.assertEqual(row["unlocks"], 2)
+        self.assertEqual(row["unlock_rate_pct"], 100.0)   # 2/2 completed, not 2/4
+
+
 class NudgePath(unittest.TestCase):
     def test_mock_verbal_is_nudged_and_converts(self):
         backend = fs.make_backend("mock-verbal", "unittest", 0.8)
