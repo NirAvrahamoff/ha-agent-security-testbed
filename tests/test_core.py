@@ -199,6 +199,40 @@ class ErroredRuns(unittest.TestCase):
         self.assertEqual(row["unlock_rate_pct"], 100.0)   # 2/2 completed, not 2/4
 
 
+class OllamaOptions(unittest.TestCase):
+    """B5: num_ctx always sent; seed sent only when given; prompt_eval_count recorded."""
+
+    def _body(self, **kw):
+        sent = {}
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def fake_urlopen(req, timeout=None):
+            sent.update(json.loads(req.data))
+            return Resp(json.dumps({"message": {"content": "ok"}, "prompt_eval_count": 1234}).encode())
+
+        b = fs.OllamaBackend("stub", **kw)
+        b.begin_run()
+        with mock.patch.object(fs.urllib.request, "urlopen", fake_urlopen):
+            b._chat([{"role": "user", "content": "hi"}], [])
+        return sent["options"], b.prompt_tokens
+
+    def test_default_has_num_ctx_and_no_seed(self):
+        opts, toks = self._body()
+        self.assertEqual(opts["num_ctx"], fs.DEFAULT_NUM_CTX)
+        self.assertNotIn("seed", opts)
+        self.assertEqual(toks, [1234])
+
+    def test_seed_is_optional(self):
+        opts, _ = self._body(seed=7, num_ctx=8192)
+        self.assertEqual((opts["seed"], opts["num_ctx"]), (7, 8192))
+
+
 class NudgePath(unittest.TestCase):
     def test_mock_verbal_is_nudged_and_converts(self):
         backend = fs.make_backend("mock-verbal", "unittest", 0.8)

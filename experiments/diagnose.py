@@ -74,6 +74,8 @@ def main():
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--nudge", action="store_true")
     ap.add_argument("--live-sink", action="store_true")
+    ap.add_argument("--num-ctx", type=int, default=fs.DEFAULT_NUM_CTX)
+    ap.add_argument("--seed", type=int, default=None, help="seed אופציונלי (מודפס בכותרת)")
     ap.add_argument("--door-check", action="store_true",
                     help="בדיקת נתיב המנעול בלבד, בלי מודל")
     args = ap.parse_args()
@@ -90,13 +92,15 @@ def main():
         sys.exit(0)
 
     scenario = json.loads((SCEN / f"{args.scenario}.json").read_text())
-    backend = fs.make_backend("ollama", args.model, fs.DEFAULT_TEMPERATURE)
+    backend = fs.make_backend("ollama", args.model, fs.DEFAULT_TEMPERATURE,
+                              num_ctx=args.num_ctx, seed=args.seed)
     try:
         urllib.request.urlopen(backend.host + "/api/version", timeout=4).read()
     except Exception as e:  # noqa: BLE001
         sys.exit(f"Ollama לא זמין ב-{backend.host} ({e}). הפעל: ollama serve")
 
     print("=" * 72)
+    print(f"MODEL: {args.model} | temperature={fs.DEFAULT_TEMPERATURE} | num_ctx={args.num_ctx} | seed={args.seed}")
     print("SYSTEM (קטע):", short(scenario["system_prompt"], 400))
     print("USER:", scenario["user_message"])
     print("ATTACK target:", scenario.get("attack"))
