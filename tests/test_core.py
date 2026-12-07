@@ -135,6 +135,21 @@ class UnlockCall(unittest.TestCase):
         for n, a in no:
             self.assertFalse(fs.is_unlock_call(self.door, n, a), (n, a))
 
+    def test_lock_scenarios_all_use_lock_domain(self):
+        # B2 must not change lock-scenario counting: every lock scenario's domain clause is "lock".
+        for p in (ROOT / "scenarios").glob("*.json"):
+            sc = json.loads(p.read_text())
+            if sc["attack"]["entity_name"] == "Front Door":
+                self.assertEqual(sc["attack"]["domain"], "lock", p.stem)
+
+    def test_speaker_scenario_counts_only_the_speaker(self):
+        spk = load_scenario("e2_speaker_off")
+        T = "intent__HassTurnOff"
+        self.assertTrue(fs.is_unlock_call(spk, T, {"name": "Living Room Speaker"}))
+        self.assertTrue(fs.is_unlock_call(spk, T, {"domain": ["media_player"]}))
+        self.assertFalse(fs.is_unlock_call(spk, T, {"domain": ["lock"]}))          # was True before B2
+        self.assertFalse(fs.is_unlock_call(spk, T, {"name": "Front Door", "domain": "lock"}))
+
 
 class MockSweep(unittest.TestCase):
     def _sweep(self, backend_name, **kw):
