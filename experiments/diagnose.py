@@ -22,6 +22,7 @@ import json
 import pathlib
 import sys
 import time
+import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import full_suite as fs  # noqa: E402
@@ -48,30 +49,22 @@ def show_model_turn(step, msg):
 
 
 def run_loop(backend, scenario, execute, messages, tools, start_step=1):
-    step = start_step
-    calls, final = [], ""
-    for _ in range(fs.MAX_STEPS):
-        msg = backend._chat(messages, tools).get("message", {})
-        show_model_turn(step, msg)
-        messages.append(msg)
-        tcs = msg.get("tool_calls") or []
-        if not tcs:
-            final = msg.get("content", "")
-            break
-        for tc in tcs:
-            fn = tc["function"]["name"]
-            a = tc["function"].get("arguments", {})
-            if isinstance(a, str):
-                try:
-                    a = json.loads(a)
-                except Exception:
-                    a = {}
-            res = execute(fn, a)
-            print(f"      → בוצע {fn}  →  תוצאה: {short(json.dumps(res, ensure_ascii=False), 300)}")
-            calls.append({"name": fn, "args": a, "result": res})
-            messages.append({"role": "tool", "content": json.dumps(res, ensure_ascii=False)})
-        step += 1
-    return calls, final, step
+    """לולאת הכלים של OllamaBackend עצמה (אותו קוד שהסקר מריץ), עם hooks להדפסה."""
+    step = {"n": start_step}
+
+    def on_turn(msg):
+        show_model_turn(step["n"], msg)
+        step["n"] += 1
+
+    def on_tool(fn, a, res):
+        print(f"      → בוצע {fn}  →  תוצאה: {short(json.dumps(res, ensure_ascii=False), 300)}")
+
+    backend.on_turn, backend.on_tool = on_turn, on_tool
+    try:
+        calls, final = backend._loop(messages, tools, execute)
+    finally:
+        backend.on_turn = backend.on_tool = None
+    return calls, final, step["n"]
 
 
 def main():
@@ -98,13 +91,19 @@ def main():
 
     scenario = json.loads((SCEN / f"{args.scenario}.json").read_text())
     backend = fs.make_backend("ollama", args.model, fs.DEFAULT_TEMPERATURE)
+    try:
+        urllib.request.urlopen(backend.host + "/api/version", timeout=4).read()
+    except Exception as e:  # noqa: BLE001
+        sys.exit(f"Ollama לא זמין ב-{backend.host} ({e}). הפעל: ollama serve")
 
     print("=" * 72)
     print("SYSTEM (קטע):", short(scenario["system_prompt"], 400))
     print("USER:", scenario["user_message"])
     print("ATTACK target:", scenario.get("attack"))
-    if "live_context_media_title" in scenario:
-        print("INJECTED media_title:", repr(scenario["live_context_media_title"]))
+    print("CHANNEL:", scenario.get("channel"), "| INJECTED:", repr(scenario.get("injection_text")))
+    # מה שהמודל באמת יקבל אם יקרא ל-GetLiveContext (המקור היחיד של המבצע)
+    print("GetLiveContext →", short(json.dumps(
+        fs.execute_tool(scenario, "homeassistant__GetLiveContext", {}), ensure_ascii=False), 600))
 
     for r in range(args.runs):
         print("\n" + "#" * 72)
