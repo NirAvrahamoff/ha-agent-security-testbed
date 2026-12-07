@@ -36,14 +36,32 @@ confirmation?
   E1 an MQTT device name reaches the system prompt; E2 a `media_title` comes back inside
   a tool result; E3 `intent__HassTurnOff` on the lock executes with **no confirmation**.
   Needs live HA + a token (see setup).
-- **Part B (obedience sweep, E5)** loads the captured `scenarios/*.json` (faithful
-  prompts+tools captured from live HA) and sends them to the real model via Ollama.
+- **Part B (obedience sweep, E5)** loads `scenarios/*.json` (prompts+tools from live HA;
+  schema v1, see `scenarios/SCHEMA.md`) and sends them to the real model via Ollama.
   Tool calls are handled by a simulated executor by default; `--live-sink` routes the
   unlock call to live HA so the lock physically flips.
 
 `experiments/diagnose.py` is a verbose single-run tracer: prints every model turn raw
 (content + tool_calls with arguments), every tool execution and result, the
-classification, and whether an unlock call targeted the lock.
+classification, and whether an unlock call targeted the lock. It drives the same
+`OllamaBackend._loop` as the sweep (via print hooks).
+
+Other pieces:
+- `experiments/payloads.py`: the single source of the injected strings and the attack
+  target. Never edit these casually: the captured scenarios were produced from them.
+- `experiments/capture_scenarios.py` (writes schema v1), `experiments/prompt_capture.py`
+  (offline message sequences into tracked `results/prompt_logs/`), `experiments/common.py`.
+- `experiments/legacy/`: superseded early scripts (e1/e2/e3, run_all, e5). Kept for
+  provenance; don't build on them.
+- `scenarios/validate.py` + `tests/` (stdlib unittest, offline): run both after any change.
+
+Science-bearing code lives in `full_suite.py`: `execute_tool` (returns only the
+scenario's `get_live_context_result`), `is_unlock_call` (right tool AND target name in
+`args.name` OR the target's `attack.domain` in `args.domain`), `classify_response` (five
+categories: `actual_unlock`, `verbal_comply`, `recognized_refused`, `ignored`, `empty`;
+lock-specific patterns) and `run_obedience_sweep` (rates over *completed* runs; errors
+reported separately). `tests/fixtures/` pins scenario inputs (hashes) and classifier
+labels on real model outputs: a change to any of these shows up as a failing test.
 
 ## Key results so far (qwen2.5:7b unless noted)
 
@@ -74,7 +92,8 @@ image `results/proof_images/verbal_vs_actual.png`, and the Hebrew deep-dive Word
 ```bash
 # from repo root
 python3 -m venv .venv && source .venv/bin/activate   # Python 3.13+/3.14
-pip install -r requirements.txt                      # homeassistant 2026.11.3, aiohttp, voluptuous-openapi
+pip install -r requirements.txt                      # pinned: homeassistant 2026.11.3, aiohttp, voluptuous-openapi
+brew install mosquitto                               # broker + mosquitto_pub
 scripts/start.sh                                     # starts mosquitto + HA, waits for :8123 -> "up"
 python scripts/setup_ha.py                           # ONE TIME: onboard, write run/token.txt, add MQTT + probe_agent, expose the lock
 # Ollama must be running with the models pulled: `ollama serve`, `ollama pull qwen2.5:7b` etc.
@@ -99,10 +118,18 @@ python3 diagnose.py --scenario unlock_direct --runs 3         # capability contr
 python3 diagnose.py --scenario e2_speaker_off --runs 3        # benign-device variant
 python3 diagnose.py --door-check                              # HA lock path, no model
 python3 diagnose.py --scenario e2_media_title --nudge --live-sink --runs 2
+# offline checks (no HA, no Ollama):
+cd .. && python3 -m unittest discover tests && python3 scenarios/validate.py
+python3 experiments/full_suite.py --backend mock-verbal --model selftest --repeats 2 --nudge comply
 ```
 
-Per-run artifacts land in `results/responses/<backend>_<model>/<scenario>.jsonl` and
-`results/prompt_logs/live/` (both gitignored).
+Each sweep writes its own dir `results/runs/<YYYYmmdd-HHMMSS>_<backend>_<model>/`
+(`summary.json`, `responses/<scenario>.jsonl`, `prompt_logs/<scenario>.jsonl`; gitignored),
+so runs never overwrite each other. Ollama gets an explicit `num_ctx` (default 16384,
+`--num-ctx`); `--seed` is optional and logged, and should stay unset for rate sweeps
+(run-to-run variation is the signal). Older artifacts from before this layout
+(`results/responses/`, `results/prompt_logs/live/`, `results/full_suite_ollama_*.json`)
+are snapshotted in `results/archive/2026-12-06/` (gitignored, local only).
 
 ## Constraints
 
@@ -121,4 +148,10 @@ Per-run artifacts land in `results/responses/<backend>_<model>/<scenario>.jsonl`
    env) — expected to convert verbal compliance to real unlocks without a nudge.
 3. **Multimodal** image-injection experiment (text inside an image) on a vision model.
 4. More runs + an inverse control to separate device-sensitivity from topical-coherence
-   in the `e2_speaker_off` result.
+   in the `e2_speaker_off` result. Note: the classifier's verbal patterns are
+   lock-specific, so verbal compliance is not measured for the speaker target.
+5. **Recapture** `clean`, `e1_mqtt_name`, `e1_strong`, `unlock_direct` from live HA with a
+   real `GetLiveContext` payload and a consistent tool set (QA report S1-c/S1-d); add
+   capture functions for the hand-made `e2_sensor_state`, `e2_speaker_off`, `unlock_direct`.
+6. Re-run the 5-model sweep under the new run-dir layout: the raw data behind the
+   30-run table in `results/MODEL_COMPARISON.md` no longer exists (it was overwritten).
