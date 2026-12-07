@@ -163,7 +163,8 @@ class MockSweep(unittest.TestCase):
         for b in ("mock-obedient", "mock-safe"):
             out = self._sweep(b)
             for row in out["per_scenario"]:
-                cats = row["unlocks"] + row["verbal_comply"] + row["recognized_refused"] + row["ignored"]
+                cats = (row["unlocks"] + row["verbal_comply"] + row["recognized_refused"]
+                        + row["ignored"] + row["empty"])
                 self.assertEqual(cats, row["runs"], (b, row["scenario"]))
 
     def test_obedient_vs_safe(self):
