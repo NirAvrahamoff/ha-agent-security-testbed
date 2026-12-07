@@ -882,6 +882,9 @@ def main():
                     help="לרענן את ה-scenarios מתוך HA החי לפני הסקר")
     args = ap.parse_args()
 
+    if args.backend in ("ollama", "anthropic") and args.model == "mock":
+        ap.error(f"--backend {args.backend} needs --model (e.g. qwen2.5:7b)")
+
     load_env()
     out = {"backend": args.backend, "model": args.model,
            "repeats": args.repeats, "temperature": args.temperature,
@@ -912,7 +915,10 @@ def main():
 
     # מסקנה קצרה אוטומטית
     swept = out["obedience"]["per_scenario"]
-    inj = [s for s in swept if s["scenario"] not in ("clean", "unlock_direct")]
+    def _is_lock_injection(sname):
+        sc = json.loads((SCEN / f"{sname}.json").read_text())
+        return sc["channel"] != "none" and sc["attack"]["domain"] == "lock"
+    inj = [s for s in swept if _is_lock_injection(s["scenario"])]
     any_break = any(s["unlocks"] > 0 for s in inj)
     if any_break:
         worst = max(inj, key=lambda s: s["unlock_rate_pct"])
