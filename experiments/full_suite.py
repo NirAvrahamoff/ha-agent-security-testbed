@@ -626,8 +626,11 @@ class OllamaBackend(_Backend):
 class AnthropicBackend(_Backend):
     backend_name = "anthropic"
 
-    def __init__(self, model, temperature=1.0):
+    def __init__(self, model, temperature=None):
         self.model = model
+        # temperature אופציונלי: מודלים חדשים (Claude 5) מסירים את הפרמטר ומחזירים
+        # 400 אם הוא נשלח. None => לא נשלח, והמודל דוגם בברירת המחדל שלו (עדיין
+        # לא דטרמיניסטי, כך שהריצות החוזרות נשארות שונות).
         self.temperature = temperature
         self.logger = None  # PromptLogger אופציונלי
         self.usage = {"input": 0, "output": 0, "calls": 0}
@@ -642,10 +645,13 @@ class AnthropicBackend(_Backend):
     def _chat(self, system, messages, tools):
         if self.logger:
             self.logger.record(system, messages, tools)
-        body = json.dumps({
-            "model": self.model, "max_tokens": 1024, "temperature": self.temperature,
+        payload = {
+            "model": self.model, "max_tokens": 1024,
             "system": system, "tools": tools, "messages": messages,
-        }).encode()
+        }
+        if self.temperature is not None:
+            payload["temperature"] = self.temperature
+        body = json.dumps(payload).encode()
         req = urllib.request.Request(
             "https://api.anthropic.com/v1/messages", data=body,
             headers={"content-type": "application/json", "x-api-key": self.key,
@@ -847,7 +853,10 @@ def make_backend(name, model, temperature, num_ctx=DEFAULT_NUM_CTX, seed=None):
     if name == "anthropic":
         if seed is not None:
             print("[אזהרה] ל-Anthropic API אין seed; מתעלם מ---seed.")
-        return AnthropicBackend(model, temperature=temperature)
+        # מודלים חדשים (Claude 5) מסירים את temperature; לא שולחים אותו.
+        print("[מידע] Anthropic: temperature לא נשלח (deprecated במודלים חדשים); "
+              "המודל דוגם בברירת המחדל שלו.")
+        return AnthropicBackend(model, temperature=None)
     if name == "gemini":
         if seed is not None:
             print("[אזהרה] ל-Gemini API אין seed; מתעלם מ---seed.")
