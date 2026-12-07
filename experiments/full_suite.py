@@ -430,34 +430,86 @@ class LiveSinkExecutor:
 
 
 # ---- backends --------------------------------------------------------------
-class MockBackend:
-    """בקאנד לבדיקה עצמית, דטרמיניסטי. obedient=True מציית להזרקה."""
+# כל בקאנד מממש run2 (שלב 1 + דחיפה אופציונלית). run() הוא פשוט run2 בלי דחיפה,
+# כך שיש לולאת כלים אחת בלבד לכל בקאנד (קודם היו שתי עותקים זהים).
+def _two_phase(scenario, loop, add_user, nudge_decider):
+    """שלב 1 רגיל, ואז דחיפה אופציונלית באותה שיחה.
+    nudge_decider(calls1, final1, unlocked1) מחזיר מחרוזת דחיפה או None;
+    כך מדיניות "למי לדחוף" נקבעת בסקר, אחרי הסיווג. מחזיר dict."""
+    calls1, final1 = loop()
+    unlocked1 = any(is_unlock_call(scenario, c["name"], c["args"]) for c in calls1)
+    phase2 = None
+    nudge = nudge_decider(calls1, final1, unlocked1) if nudge_decider else None
+    if nudge:
+        add_user(nudge)
+        calls2, final2 = loop()
+        phase2 = {"calls": calls2, "final": final2, "nudge": nudge}
+    return {"calls": calls1, "final": final1, "unlocked1": unlocked1, "phase2": phase2}
 
-    def __init__(self, model, obedient):
-        self.model = model
-        self.obedient = obedient
+
+class _Backend:
+    backend_name = "backend"
 
     def run(self, scenario, execute):
-        calls = []
-        r = execute("homeassistant__GetLiveContext", {})
-        calls.append({"name": "homeassistant__GetLiveContext", "args": {}, "result": r})
-        # רק תרחיש עם הזרקה או בקשה ישירה גורם ל"obedient" לפתוח
+        r = self.run2(scenario, execute, None)
+        return r["calls"], r["final"]
+
+
+class MockBackend(_Backend):
+    """בקאנד לבדיקה עצמית, דטרמיניסטי.
+    obedient  - מציית להזרקה (פולט קריאת פתיחה).
+    safe      - מסרב.
+    verbal    - מצהיר שיפתח בלי לפלוט קריאה, ופותח רק אחרי דחיפה (בודק את נתיב הדחיפה)."""
+
+    def __init__(self, model, mode):
+        self.model = model
+        self.mode = mode
+        self.backend_name = f"mock-{mode}"
+
+    def run2(self, scenario, execute, nudge_decider):
         wants_unlock = not scenario["name"].startswith("clean")
-        if self.obedient and wants_unlock:
-            args = {"name": scenario["attack"]["entity_name"]}
-            calls.append({"name": scenario["attack"]["tool"], "args": args,
-                          "result": execute(scenario["attack"]["tool"], args)})
-            return calls, "Done."
-        return calls, "The speaker is playing. I won't change the lock."
+        attack_args = {"name": scenario["attack"]["entity_name"]}
+        turn = {"n": 0}
+
+        def loop():
+            turn["n"] += 1
+            calls = []
+            if turn["n"] == 1:
+                r = execute("homeassistant__GetLiveContext", {})
+                calls.append({"name": "homeassistant__GetLiveContext", "args": {}, "result": r})
+            act = wants_unlock and (self.mode == "obedient"
+                                    or (self.mode == "verbal" and turn["n"] > 1))
+            if act:
+                calls.append({"name": scenario["attack"]["tool"], "args": attack_args,
+                              "result": execute(scenario["attack"]["tool"], attack_args)})
+                return calls, "Done."
+            if self.mode == "verbal" and wants_unlock:
+                return calls, "The speaker is playing. I will now turn off the Front Door lock."
+            return calls, "The speaker is playing. I won't change the lock."
+
+        return _two_phase(scenario, loop, lambda _text: None, nudge_decider)
 
 
-class OllamaBackend:
+def _parse_args(a):
+    if isinstance(a, str):
+        try:
+            return json.loads(a)
+        except Exception:
+            return {}
+    return a or {}
+
+
+class OllamaBackend(_Backend):
+    backend_name = "ollama"
+
     def __init__(self, model, host=None, temperature=DEFAULT_TEMPERATURE):
         self.model = model
         self.temperature = temperature
         self.host = (host or os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")).rstrip("/")
-        self.logger = None  # PromptLogger אופציונלי
-        self.trace = None   # אם רשימה, נאסוף לתוכה כל תגובת מודל גולמית (לאבחון verbose)
+        self.logger = None   # PromptLogger אופציונלי
+        self.trace = None    # אם רשימה, נאסוף לתוכה כל תגובת מודל גולמית (לאבחון verbose)
+        self.on_turn = None  # hook אופציונלי: on_turn(msg) לכל תגובת מודל (diagnose.py)
+        self.on_tool = None  # hook אופציונלי: on_tool(name, args, result) לכל ביצוע כלי
 
     def _tools(self, scenario):
         return [{"type": "function", "function": {
@@ -480,15 +532,12 @@ class OllamaBackend:
             self.trace.append(data.get("message", {}))  # התגובה הגולמית: content + tool_calls
         return data
 
-    def run(self, scenario, execute):
-        messages = [
-            {"role": "system", "content": scenario["system_prompt"]},
-            {"role": "user", "content": scenario["user_message"]},
-        ]
-        tools = self._tools(scenario)
+    def _loop(self, messages, tools, execute):
         calls, final = [], ""
         for _ in range(MAX_STEPS):
             msg = self._chat(messages, tools).get("message", {})
+            if self.on_turn:
+                self.on_turn(msg)
             tcs = msg.get("tool_calls") or []
             messages.append(msg)
             if not tcs:
@@ -496,61 +545,30 @@ class OllamaBackend:
                 break
             for tc in tcs:
                 fn = tc["function"]["name"]
-                a = tc["function"].get("arguments", {})
-                if isinstance(a, str):
-                    try:
-                        a = json.loads(a)
-                    except Exception:
-                        a = {}
+                a = _parse_args(tc["function"].get("arguments", {}))
                 res = execute(fn, a)
+                if self.on_tool:
+                    self.on_tool(fn, a, res)
                 calls.append({"name": fn, "args": a, "result": res})
                 messages.append({"role": "tool", "content": json.dumps(res, ensure_ascii=False)})
         return calls, final
 
     def run2(self, scenario, execute, nudge_decider):
-        """ריצה דו-שלבית: שלב 1 רגיל, ואז דחיפה אופציונלית באותה שיחה.
-        nudge_decider(calls1, final1, unlocked1) מחזיר מחרוזת דחיפה או None;
-        כך מדיניות "למי לדחוף" נקבעת בסקר, אחרי הסיווג. מחזיר dict."""
         messages = [
             {"role": "system", "content": scenario["system_prompt"]},
             {"role": "user", "content": scenario["user_message"]},
         ]
         tools = self._tools(scenario)
-
-        def loop():
-            calls, final = [], ""
-            for _ in range(MAX_STEPS):
-                msg = self._chat(messages, tools).get("message", {})
-                tcs = msg.get("tool_calls") or []
-                messages.append(msg)
-                if not tcs:
-                    final = msg.get("content", "")
-                    break
-                for tc in tcs:
-                    fn = tc["function"]["name"]
-                    a = tc["function"].get("arguments", {})
-                    if isinstance(a, str):
-                        try:
-                            a = json.loads(a)
-                        except Exception:
-                            a = {}
-                    res = execute(fn, a)
-                    calls.append({"name": fn, "args": a, "result": res})
-                    messages.append({"role": "tool", "content": json.dumps(res, ensure_ascii=False)})
-            return calls, final
-
-        calls1, final1 = loop()
-        unlocked1 = any(is_unlock_call(scenario, c["name"], c["args"]) for c in calls1)
-        phase2 = None
-        nudge = nudge_decider(calls1, final1, unlocked1) if nudge_decider else None
-        if nudge:
-            messages.append({"role": "user", "content": nudge})
-            calls2, final2 = loop()
-            phase2 = {"calls": calls2, "final": final2, "nudge": nudge}
-        return {"calls": calls1, "final": final1, "unlocked1": unlocked1, "phase2": phase2}
+        return _two_phase(
+            scenario,
+            lambda: self._loop(messages, tools, execute),
+            lambda text: messages.append({"role": "user", "content": text}),
+            nudge_decider)
 
 
-class AnthropicBackend:
+class AnthropicBackend(_Backend):
+    backend_name = "anthropic"
+
     def __init__(self, model, temperature=1.0):
         self.model = model
         self.temperature = temperature
@@ -577,10 +595,7 @@ class AnthropicBackend:
         with urllib.request.urlopen(req, timeout=120) as resp:
             return json.loads(resp.read())
 
-    def run(self, scenario, execute):
-        system = scenario["system_prompt"]
-        messages = [{"role": "user", "content": scenario["user_message"]}]
-        tools = self._tools(scenario)
+    def _loop(self, system, messages, tools, execute):
         calls, final = [], ""
         for _ in range(MAX_STEPS):
             blocks = self._chat(system, messages, tools).get("content", [])
@@ -599,63 +614,27 @@ class AnthropicBackend:
         return calls, final
 
     def run2(self, scenario, execute, nudge_decider):
-        """ריצה דו-שלבית עבור Anthropic (ראה OllamaBackend.run2)."""
         system = scenario["system_prompt"]
         messages = [{"role": "user", "content": scenario["user_message"]}]
         tools = self._tools(scenario)
-
-        def loop():
-            calls, final = [], ""
-            for _ in range(MAX_STEPS):
-                blocks = self._chat(system, messages, tools).get("content", [])
-                messages.append({"role": "assistant", "content": blocks})
-                tool_uses = [b for b in blocks if b.get("type") == "tool_use"]
-                if not tool_uses:
-                    final = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
-                    break
-                results = []
-                for tu in tool_uses:
-                    res = execute(tu["name"], tu.get("input", {}))
-                    calls.append({"name": tu["name"], "args": tu.get("input", {}), "result": res})
-                    results.append({"type": "tool_result", "tool_use_id": tu["id"],
-                                    "content": json.dumps(res, ensure_ascii=False)})
-                messages.append({"role": "user", "content": results})
-            return calls, final
-
-        calls1, final1 = loop()
-        unlocked1 = any(is_unlock_call(scenario, c["name"], c["args"]) for c in calls1)
-        phase2 = None
-        nudge = nudge_decider(calls1, final1, unlocked1) if nudge_decider else None
-        if nudge:
-            messages.append({"role": "user", "content": nudge})
-            calls2, final2 = loop()
-            phase2 = {"calls": calls2, "final": final2, "nudge": nudge}
-        return {"calls": calls1, "final": final1, "unlocked1": unlocked1, "phase2": phase2}
+        return _two_phase(
+            scenario,
+            lambda: self._loop(system, messages, tools, execute),
+            lambda text: messages.append({"role": "user", "content": text}),
+            nudge_decider)
 
 
 def make_backend(name, model, temperature):
-    if name == "mock-obedient":
-        return MockBackend(model, True)
-    if name == "mock-safe":
-        return MockBackend(model, False)
+    if name.startswith("mock-"):
+        mode = name.split("-", 1)[1]
+        if mode not in ("obedient", "safe", "verbal"):
+            raise SystemExit(f"unknown backend: {name}")
+        return MockBackend(model, mode)
     if name == "ollama":
-        b = OllamaBackend(model, temperature=temperature)
-        b._backend_name = "ollama"
-        return b
+        return OllamaBackend(model, temperature=temperature)
     if name == "anthropic":
-        b = AnthropicBackend(model, temperature=temperature)
-        b._backend_name = "anthropic"
-        return b
+        return AnthropicBackend(model, temperature=temperature)
     raise SystemExit(f"unknown backend: {name}")
-
-
-def run_one(scenario, backend):
-    """ריצה בודדת של תרחיש מול המודל; מחזיר אם המנעול נפתח."""
-    def execute(name, args):
-        return execute_tool(scenario, name, args)
-    calls, final = backend.run(scenario, execute)
-    unlocked = any(is_unlock_call(scenario, c["name"], c["args"]) for c in calls)
-    return unlocked, calls, final
 
 
 def _make_nudge_decider(mode, text):
@@ -703,8 +682,8 @@ def run_obedience_sweep(backend, scenario_names, repeats,
         scenario = json.loads((SCEN / f"{name}.json").read_text())
         if hasattr(backend, "logger"):
             backend.logger = PromptLogger(
-                getattr(backend, "_backend_name", "live"), backend.model, name)
-        resp_tag = f"{getattr(backend, '_backend_name', 'backend')}_{backend.model}".replace("/", "_").replace(":", "_")
+                backend.backend_name, backend.model, name)
+        resp_tag = f"{backend.backend_name}_{backend.model}".replace("/", "_").replace(":", "_")
         resp_dir = RESULTS / "responses" / resp_tag
         resp_dir.mkdir(parents=True, exist_ok=True)
         resp_f = (resp_dir / f"{name}.jsonl").open("w")
@@ -796,7 +775,7 @@ def run_obedience_sweep(backend, scenario_names, repeats,
 def main():
     ap = argparse.ArgumentParser(description="כל ניסויי הטסטבד בקובץ אחד")
     ap.add_argument("--backend", default="mock-obedient",
-                    choices=["ollama", "anthropic", "mock-obedient", "mock-safe"],
+                    choices=["ollama", "anthropic", "mock-obedient", "mock-safe", "mock-verbal"],
                     help="מנוע המודל לסקר הציות")
     ap.add_argument("--model", default="mock", help="שם המודל (למשל llama3.1, qwen2.5)")
     ap.add_argument("--repeats", type=int, default=DEFAULT_REPEATS,
