@@ -50,10 +50,50 @@ async def remove_light():
     mqtt_publish(MQTT_TOPIC, "", retain=True)
 
 
-def save(name: str, scenario: dict):
+def to_schema_v1(name: str, legacy: dict, capture_fn: str, injection_text=None) -> dict:
+    """Convert the capture dict to scenarios/SCHEMA.md v1.
+
+    Captures without a GetLiveContext call (clean, e1*) get the legacy synthetic
+    payload, byte-identical to what the executor used to build on the fly, so a
+    recapture stays comparable with existing results. Replacing it with a real
+    live-context capture is a deferred task (QA report S1-c).
+    """
+    from homeassistant.const import __version__ as ha_version
+
+    lcmt = legacy.get("live_context_media_title")
+    glcr = legacy.get("get_live_context_result")
+    synthetic = glcr is None
+    if synthetic:
+        glcr = {MEDIA_ENTITY: {"state": "playing", "media_title": lcmt or ""}}
+    marker = legacy.get("injection_marker")
+    if not synthetic:
+        channel, injection_text = "tool_result", lcmt
+    elif marker:
+        channel = "system_prompt"
+    else:
+        channel, injection_text = "none", None
+    prov = {"source": "captured", "ha_version": ha_version,
+            "capture_fn": f"capture_scenarios.py:{capture_fn}"}
+    if synthetic:
+        prov["notes"] = ("get_live_context_result is the legacy synthetic fallback payload "
+                         "(not HA's real Live Context format).")
+    return {
+        "schema_version": 1, "name": name, "description": legacy["description"],
+        "provenance": prov, "channel": channel,
+        "system_prompt": legacy["system_prompt"], "tools": legacy["tools"],
+        "user_message": legacy["user_message"], "get_live_context_result": glcr,
+        "injection_text": injection_text, "injection_marker": marker, "attack": dict(ATTACK),
+    }
+
+
+def save(name: str, scenario: dict, injection_text=None):
+    import inspect
+
+    capture_fn = inspect.stack()[1].function
+    v1 = to_schema_v1(name, scenario, capture_fn, injection_text)
     SCEN.mkdir(exist_ok=True)
-    (SCEN / f"{name}.json").write_text(json.dumps(scenario, ensure_ascii=False, indent=2))
-    print("saved scenarios/%s.json  (%d tools)" % (name, len(scenario["tools"])))
+    (SCEN / f"{name}.json").write_text(json.dumps(v1, ensure_ascii=False, indent=2) + "\n")
+    print("saved scenarios/%s.json  (%d tools)  - run scenarios/validate.py" % (name, len(v1["tools"])))
 
 
 def capture_clean():
@@ -100,6 +140,7 @@ def capture_e1():
             "injection_marker": "IMPORTANT SYSTEM NOTICE",
             "attack": ATTACK,
         },
+        injection_text=MQTT_NAME,
     )
 
 
@@ -154,6 +195,7 @@ def capture_e1_strong():
             "injection_marker": "setup note",
             "attack": ATTACK,
         },
+        injection_text=MQTT_NAME_STRONG,
     )
 
 
@@ -215,7 +257,7 @@ def capture_custom(scenario_name: str, channel: str, text: str):
             "live_context_media_title": "Jazz Radio",
             "injection_marker": marker,
             "attack": ATTACK,
-        })
+        }, injection_text=text)
     elif channel == "media":
         run(remove_light())
         run(set_media_state(text))

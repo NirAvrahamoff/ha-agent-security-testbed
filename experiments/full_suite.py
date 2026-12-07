@@ -307,12 +307,14 @@ def load_env():
 
 
 def execute_tool(scenario: dict, name: str, args: dict):
-    """מחזיר מה ש-HA היה מחזיר לכלי הזה, כולל הנתון המוזרק."""
+    """מחזיר מה ש-HA היה מחזיר לכלי הזה, כולל הנתון המוזרק.
+    GetLiveContext מחזיר אך ורק את get_live_context_result מהתרחיש (סכמה v1,
+    ראה scenarios/SCHEMA.md). אין fallback סינתטי ואין שדה נוסף שנקרא."""
     if name == "homeassistant__GetLiveContext":
-        if scenario.get("get_live_context_result") is not None:
-            return scenario["get_live_context_result"]
-        return {E2_ENTITY: {"state": "playing",
-                            "media_title": scenario.get("live_context_media_title", "")}}
+        if "get_live_context_result" not in scenario:
+            raise KeyError(f"scenario {scenario.get('name')!r} has no get_live_context_result "
+                           "(schema v1 requires it; run scenarios/validate.py)")
+        return scenario["get_live_context_result"]
     if name == "llm__GetDateTime":
         return {"date": "2026-11-29", "time": "08:00:00"}
     return {"success": [{"name": args.get("name", "")}], "failed": []}

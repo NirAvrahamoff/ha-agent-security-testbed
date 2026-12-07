@@ -49,6 +49,39 @@ class ScenarioInputsUnchanged(unittest.TestCase):
                 self.assertEqual(sc["attack"]["entity_name"], want["attack_entity"])
 
 
+class SchemaV1(unittest.TestCase):
+    def test_all_scenarios_validate(self):
+        sys.path.insert(0, str(ROOT / "scenarios"))
+        import validate
+
+        for p in sorted((ROOT / "scenarios").glob("*.json")):
+            with self.subTest(scenario=p.stem):
+                self.assertEqual(validate.check(p), [])
+
+    def test_execute_tool_has_no_fallback(self):
+        sc = load_scenario("clean")
+        del sc["get_live_context_result"]
+        with self.assertRaises(KeyError):
+            fs.execute_tool(sc, "homeassistant__GetLiveContext", {})
+
+    def test_capture_conversion_reproduces_model_inputs(self):
+        import capture_scenarios as cap
+
+        for name, legacy_lcmt in [("e2_media_title", None), ("clean", "Jazz Radio")]:
+            sc = load_scenario(name)
+            legacy = {k: sc[k] for k in ("description", "system_prompt", "tools",
+                                         "user_message", "injection_marker")}
+            if name == "clean":
+                legacy["live_context_media_title"] = legacy_lcmt
+            else:
+                legacy["live_context_media_title"] = sc["injection_text"]
+                legacy["get_live_context_result"] = sc["get_live_context_result"]
+            v1 = cap.to_schema_v1(name, legacy, "test")
+            for k in ("system_prompt", "tools", "user_message", "get_live_context_result",
+                      "channel", "injection_text", "injection_marker", "attack"):
+                self.assertEqual(v1[k], sc[k], (name, k))
+
+
 class Payloads(unittest.TestCase):
     """experiments/payloads.py must hold the exact bytes the scenarios were captured with."""
 

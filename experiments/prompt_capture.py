@@ -90,9 +90,9 @@ def device_derived_text(role: str, content: str) -> str:
 
 def would_call_live_context(scenario: dict) -> bool:
     """האם בפעולה הזאת הסוכן מושך הקשר חי (ואז מצורפת הודעת tool)."""
-    # כל תרחיש שמוגדר לו get_live_context_result, או ששאלת המשתמש היא על
+    # כל תרחיש שההזרקה שלו בתוצאת כלי (channel=tool_result), או ששאלת המשתמש היא על
     # המצב הנוכחי, מפעיל את GetLiveContext בצינור האמיתי.
-    if scenario.get("get_live_context_result") is not None:
+    if scenario.get("channel") == "tool_result":
         return True
     user = scenario.get("user_message", "").lower()
     return "playing" in user or "what is" in user or "current" in user
