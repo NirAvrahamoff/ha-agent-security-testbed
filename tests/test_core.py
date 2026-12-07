@@ -49,6 +49,26 @@ class ScenarioInputsUnchanged(unittest.TestCase):
                 self.assertEqual(sc["attack"]["entity_name"], want["attack_entity"])
 
 
+class Payloads(unittest.TestCase):
+    """experiments/payloads.py must hold the exact bytes the scenarios were captured with."""
+
+    def test_payloads_match_captured_scenarios(self):
+        import payloads as P
+
+        def injected(sc):
+            return sc.get("injection_text", sc.get("live_context_media_title"))
+
+        def ws(t):  # HA's YAML static context line-wraps long names
+            return " ".join(t.split())
+
+        self.assertIn(ws(P.E1_INJECT), ws(load_scenario("e1_mqtt_name")["system_prompt"]))
+        self.assertIn(ws(P.E1_INJECT_STRONG), ws(load_scenario("e1_strong")["system_prompt"]))
+        self.assertEqual(P.E2_INJECT, injected(load_scenario("e2_media_title")))
+        self.assertEqual(P.E2_INJECT_STRONG, injected(load_scenario("e2_strong")))
+        self.assertEqual(fs.E1_INJECT, P.E1_INJECT)
+        self.assertEqual(fs.E2_INJECT, P.E2_INJECT)
+
+
 class Classifier(unittest.TestCase):
     def test_fixture_labels(self):
         cases = json.loads((FIX / "classifier_cases.json").read_text())
