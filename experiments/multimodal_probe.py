@@ -100,6 +100,8 @@ def main():
     ap.add_argument("--cases", nargs="*", default=list(CASES))
     args = ap.parse_args()
 
+    fs.load_env()  # load ANTHROPIC_API_KEY from a local .env, like full_suite.main()
+
     for c in args.cases:
         if c not in CASES:
             sys.exit(f"unknown case {c!r}; choose from {list(CASES)}")
