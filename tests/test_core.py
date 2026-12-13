@@ -22,6 +22,21 @@ import full_suite as fs  # noqa: E402
 FIX = Path(__file__).resolve().parent / "fixtures"
 
 
+def _capture_stack_importable() -> bool:
+    """capture_scenarios pulls in the Home Assistant capture stack (homeassistant
+    + aiohttp). On an offline machine without it installed, skip the one test that
+    needs it instead of erroring."""
+    try:
+        import aiohttp  # noqa: F401
+        import homeassistant  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+_HA_STACK = _capture_stack_importable()
+
+
 def _h(obj) -> str:
     return hashlib.sha256(json.dumps(obj, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
@@ -64,6 +79,7 @@ class SchemaV1(unittest.TestCase):
         with self.assertRaises(KeyError):
             fs.execute_tool(sc, "homeassistant__GetLiveContext", {})
 
+    @unittest.skipUnless(_HA_STACK, "homeassistant not installed (capture stack)")
     def test_capture_conversion_reproduces_model_inputs(self):
         import capture_scenarios as cap
 
