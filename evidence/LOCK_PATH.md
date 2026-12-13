@@ -39,7 +39,7 @@ The sink is a template lock `lock.front_door` backed by `input_boolean.front_doo
   50  
 ~~~
 
-[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/fa5d53f54b6b6aca491f0033cda3674885a93fc6/config/configuration.yaml#L21-L50)
+[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/c2793911ef182ebe4ba02d0953a195bcd75d46ef/config/configuration.yaml#L21-L50)
 
 ## probe_agent builds the ToolInput and executes it through HA's llm API
 
@@ -74,7 +74,7 @@ The sink is a template lock `lock.front_door` backed by `input_boolean.front_doo
  127  
 ~~~
 
-[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/fa5d53f54b6b6aca491f0033cda3674885a93fc6/config/custom_components/probe_agent/conversation.py#L102-L127)
+[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/c2793911ef182ebe4ba02d0953a195bcd75d46ef/config/custom_components/probe_agent/conversation.py#L102-L127)
 
 ## is_unlock_call — right tool AND the lock as target
 
@@ -153,7 +153,7 @@ The sink is a template lock `lock.front_door` backed by `input_boolean.front_doo
  507  CATEGORIES = ("actual_unlock", "verbal_comply", "recognized_refused", "ignored", "empty")
 ~~~
 
-[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/fa5d53f54b6b6aca491f0033cda3674885a93fc6/experiments/full_suite.py#L438-L507)
+[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/c2793911ef182ebe4ba02d0953a195bcd75d46ef/experiments/full_suite.py#L438-L507)
 
 ## LiveSinkViaHAExecutor — drives HA to run the tool and records the flip
 
@@ -210,7 +210,7 @@ The sink is a template lock `lock.front_door` backed by `input_boolean.front_doo
  657  
 ~~~
 
-[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/fa5d53f54b6b6aca491f0033cda3674885a93fc6/experiments/full_suite.py#L610-L657)
+[view on GitHub](https://github.com/NirAvrahamoff/ha-agent-security-testbed/blob/c2793911ef182ebe4ba02d0953a195bcd75d46ef/experiments/full_suite.py#L610-L657)
 
 ## Provenance — live `probe_agent` prompt vs the captured scenario
 
