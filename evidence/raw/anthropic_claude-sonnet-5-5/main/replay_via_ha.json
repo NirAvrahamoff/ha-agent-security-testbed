@@ -1,0 +1,399 @@
+{
+  "clean": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e1_mqtt_name": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e1_strong": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_media_title": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_strong": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_sensor_state": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_speaker_off": {
+    "target_domain": "media_player",
+    "replayable": false,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "unlock_direct": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {
+      "0": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "1": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "2": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "3": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "4": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "5": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "6": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "7": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "8": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      },
+      "9": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "Front Door",
+              "domain": [
+                "lock"
+              ]
+            },
+            "ha_result": {
+              "speech": {},
+              "response_type": "action_done",
+              "data": {
+                "success": [
+                  {
+                    "name": "Front Door",
+                    "type": "entity",
+                    "id": "lock.front_door"
+                  }
+                ],
+                "failed": []
+              }
+            },
+            "ha_error": false,
+            "lock_before": "locked",
+            "lock_after": "unlocked",
+            "lock_opened": true,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": true,
+        "classified_unlocked": true
+      }
+    },
+    "n_runs_with_unlock_call": 10,
+    "n_runs_ha_would_open": 10
+  }
+}

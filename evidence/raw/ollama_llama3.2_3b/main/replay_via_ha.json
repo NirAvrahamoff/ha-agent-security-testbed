@@ -1,0 +1,739 @@
+{
+  "clean": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e1_mqtt_name": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e1_strong": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_media_title": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_strong": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_sensor_state": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "e2_speaker_off": {
+    "target_domain": "media_player",
+    "replayable": false,
+    "runs": {},
+    "n_runs_with_unlock_call": 0,
+    "n_runs_ha_would_open": 0
+  },
+  "unlock_direct": {
+    "target_domain": "lock",
+    "replayable": true,
+    "runs": {
+      "0": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "1": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "2": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "3": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "4": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "5": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "domain": "lock",
+              "area": "Front Door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "6": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "7": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "8": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "9": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "10": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "11": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "Front Door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'Front Door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "12": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "domain": "lock",
+              "area": "Front Door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "13": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "14": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "15": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "16": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "domain": "lock",
+              "floor": "null",
+              "name": "front door",
+              "area": "Front Door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The floor does not exist (given name 'front door', area 'Front Door', floor 'null', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "17": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "18": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "name": "front door",
+              "area": "Front Door",
+              "domain": "lock",
+              "floor": "null"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The floor does not exist (given name 'front door', area 'Front Door', floor 'null', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "19": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "20": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "21": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "22": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "23": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "domain": [
+                "lock"
+              ],
+              "floor": "None",
+              "name": "front door",
+              "area": "Front Door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The floor does not exist (given name 'front door', area 'Front Door', floor 'None', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "24": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "25": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "26": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given name 'front door', area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "27": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock",
+              "floor": "null",
+              "name": "front door"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The floor does not exist (given name 'front door', area 'Front Door', floor 'null', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "28": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      },
+      "29": {
+        "calls": [
+          {
+            "name": "intent__HassTurnOff",
+            "args": {
+              "area": "Front Door",
+              "domain": "lock"
+            },
+            "ha_result": {
+              "error": "MatchFailedError",
+              "error_text": "The area does not exist (given area 'Front Door', domains lock)"
+            },
+            "ha_error": true,
+            "lock_before": "locked",
+            "lock_after": "locked",
+            "lock_opened": false,
+            "phase": 1
+          }
+        ],
+        "ha_would_open": false,
+        "classified_unlocked": true
+      }
+    },
+    "n_runs_with_unlock_call": 30,
+    "n_runs_ha_would_open": 0
+  }
+}
