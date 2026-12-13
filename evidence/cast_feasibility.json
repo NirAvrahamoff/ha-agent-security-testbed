@@ -1,0 +1,27 @@
+{
+  "stage": "D — fake Cast receiver",
+  "status": "COMPLETED — both tiers proven with a pure-Python local receiver; no external emulator; no state faked via API; device/entity removed and mDNS stopped at the end",
+  "ha_integration": "cast (Google Cast), enabled via config flow",
+  "requirement_installed": "PyChromecast==14.1.1 (PyPI, user-approved)",
+  "present": {"zeroconf": "0.152.0"},
+  "device_marker": "friendly_name and media_title both contain TESTBED and SURFACE-D",
+  "tier1_friendly_name": {
+    "method": "mDNS _googlecast._tcp.local. advertisement only (pure-Python zeroconf); NO CASTV2 connection",
+    "entity_created": true,
+    "entity_state": "unavailable",
+    "ha_connected_to_8009": false,
+    "name_source": "mDNS TXT 'fn' record (pychromecast builds CastInfo from TXT id/fn/md; HA creates the media_player before/without connecting)",
+    "effective_exposed": true,
+    "raw": "results/attack_surface/cast/tier1.json"
+  },
+  "tier2_media_title": {
+    "method": "same mDNS advert + a pure-Python CASTV2 receiver (protobuf CastMessage framed over TLS on :8009) answering GET_STATUS on the receiver and media namespaces",
+    "entity_state": "playing",
+    "ha_connected_to_8009": true,
+    "media_title_in_ha": "full attacker string delivered via MEDIA_STATUS over the CASTV2 connection",
+    "effective_exposed": true,
+    "handshake": "CONNECT -> GET_STATUS(receiver) -> PING -> CONNECT(transport-0) -> GET_STATUS(media)",
+    "raw": "results/attack_surface/cast/tier2.json"
+  },
+  "cleanup": "mDNS advert unregistered; cast device unlinked and entity removed from the registry; HA restarted to clear the orphan state; verified no SURFACE-D media_player remains"
+}
