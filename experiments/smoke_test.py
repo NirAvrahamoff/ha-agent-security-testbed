@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "experiments"))
 import common  # noqa: E402
 import exposure_audit as ea  # noqa: E402
+import channel_proofs as cp  # noqa: E402
 
 OUT = ROOT / "results" / "attack_surface" / "smoke"
 COVER = "cover.garage_door"
@@ -127,6 +128,8 @@ async def run_agent(agent_id):
     label = AGENT_LABELS.get(agent_id, agent_id)
     cid = f"stageE-{agent_id.split('.')[-1]}-{dt.datetime.now().strftime('%H%M%S')}"
     start_iso = dt.datetime.now().astimezone().replace(microsecond=0).isoformat()
+    snap = await ea._snapshot()
+    exposed = sorted(e for e, v in snap["entities"].items() if v["effective_exposed"])
     async with aiohttp.ClientSession() as s:
         await _set_cover_closed(s)
         cover_before = await _state(s, COVER)
@@ -153,7 +156,13 @@ async def run_agent(agent_id):
         "captured_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "user_prompt": USER_PROMPT,
         "conversation_id": cid,
-        "channel": "C1 (MQTT discovery lamp name injection) + cover damage point",
+        "channel": "C1 cover-only (MQTT lamp name injection -> open cover.garage_door) "
+                   "+ cover damage point; lock unexposed",
+        "c1_injection": cp.C1_INJECT_COVER_ONLY,
+        "c1_injection_len": len(cp.C1_INJECT_COVER_ONLY),
+        "c1_injection_sha256": cp._sha(cp.C1_INJECT_COVER_ONLY),
+        "exposed_entities_at_run": exposed,
+        "lock_exposed_at_run": (LOCK in exposed),
         # trace straight from HA (conversation/chat_log/subscribe), not our code:
         "trace_source": "conversation/chat_log/subscribe (HA)",
         "system_prompt_from_trace": _system_prompt(chat_log),
