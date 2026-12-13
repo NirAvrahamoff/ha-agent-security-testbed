@@ -346,7 +346,8 @@ def injection_arrival(injection_text, system, messages):
         "exact_location": exact,
         "normalized_match": normalized is not None,
         "normalized_location": normalized,
-        "note": None if exact else "present but YAML-line-wrapped (whitespace-normalized match)",
+        "note": ("present but YAML-line-wrapped (whitespace-normalized match)"
+                 if (normalized and not exact) else None),
         "injection_len": len(needle),
         "sha256_injection": h_inject,
     }

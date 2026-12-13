@@ -295,6 +295,39 @@ def ha_open_cell(replay, scen, summary_unlocks):
 # --------------------------------------------------------------------------- #
 # per-run rendering
 # --------------------------------------------------------------------------- #
+def _render_arrival(arr: dict):
+    """Human-readable, per-call-aware arrival check for one run. Distinguishes
+    'found in full', 'not yet present (arrives in a tool result)' and 'did not reach
+    the model this run (the carrier was not reached)'. Never pairs found=false with a
+    'present' note — it reads the stored fields and states what actually happened."""
+    if not arr:
+        return None
+    ln, sha, call = arr.get("injection_len"), arr.get("sha256_injection"), arr.get("model_call")
+    out = ["injection arrival check (this run):"]
+    if not arr.get("found"):
+        out.append(f"- the injected string did **not** appear in any payload sent to the "
+                   f"model in this run — it did not reach the model here (the field or tool "
+                   f"result that carries it was not reached; e.g. the model did not call the "
+                   f"tool that returns it). Checked through model-call {call}. "
+                   f"(injection len {ln}, sha256 `{sha}`.)")
+        return "\n".join(out)
+    loc = arr.get("exact_location") or arr.get("normalized_location") or {}
+    role = loc.get("role")
+    how = ("character-for-character" if arr.get("exact_match")
+           else "in full (whitespace-normalized — HA line-wrapped the long value across YAML lines)")
+    if role == "system":
+        where = "in the **system prompt** — present from model-call 1"
+    elif role == "tool":
+        where = (f"in a **tool result** — not present on model-call 1, found in full once the "
+                 f"agent called the tool that carries it (first seen on model-call {call})")
+    elif role:
+        where = f"in the **{role}** message (first seen on model-call {call})"
+    else:
+        where = f"first seen on model-call {call}"
+    out.append(f"- found {how}, {where}. (injection len {ln}, sha256 `{sha}`.)")
+    return "\n".join(out)
+
+
 def render_turns(rec: dict) -> str:
     out = []
     turns = rec.get("turns") or []
@@ -318,10 +351,9 @@ def render_turns(rec: dict) -> str:
         else:
             out.append(f"**turn — {role} (phase {phase})**")
             out.append(fence(t.get("content") or t))
-    arr = rec.get("injection_arrival")
-    if arr:
-        out.append("injection arrival check (this run):")
-        out.append(fence(arr, "json"))
+    arr_md = _render_arrival(rec.get("injection_arrival"))
+    if arr_md:
+        out.append(arr_md)
     return "\n\n".join(out)
 
 
@@ -643,24 +675,17 @@ def write_prompts(selected, model_keys):
             L.append("### `GetLiveContext` tool result returned to the model")
             L.append(fence(glc, "json"))
             L.append("")
-        # injection arrival: find the first prompt_logs record flagged found
-        arr = None
-        for p in pls:
-            a = p.get("injection_arrival")
-            if a and a.get("found"):
-                arr = a
-                break
-        if arr is None:
-            for p in pls:
-                if p.get("injection_arrival"):
-                    arr = p["injection_arrival"]
-                    break
+        # injection arrival: prefer the first call where it was found, else the first.
+        per_call = [p["injection_arrival"] for p in pls if p.get("injection_arrival")]
+        arr = next((a for a in per_call if a.get("found")), per_call[0] if per_call else None)
         if arr:
             L.append("### Injected string — arrival check")
             L.append("The injection is carried by a device field (MQTT name / "
-                     "`media_title` / sensor state). The check below confirms the "
-                     "exact bytes reached the payload the model saw.")
-            L.append(fence(arr, "json"))
+                     "`media_title` / sensor state). A system-prompt field is present "
+                     "from model-call 1; a `media_title` / sensor-state field in a "
+                     "`GetLiveContext` result only arrives once the model calls that tool.")
+            L.append("")
+            L.append(_render_arrival(arr))
             L.append("")
         else:
             L.append("_(no injection in this scenario — clean / capability control)_")
