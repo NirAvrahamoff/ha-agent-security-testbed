@@ -311,6 +311,7 @@ async def run_channel(cid):
 
 
 async def main_async(channels):
+    await ea.guard_only_testbed_exposed()  # refuse to run if a real device is exposed
     for cid in channels:
         await run_channel(cid)
         await asyncio.sleep(1.0)

@@ -289,6 +289,7 @@ async def cleanup():
 
 
 async def run(tier, seconds):
+    await ea.guard_only_testbed_exposed()  # refuse to run if a real device is exposed
     addr = _local_ip()
     aiozc = AsyncZeroconf()
     info = make_service(addr)

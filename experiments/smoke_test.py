@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "experiments"))
 import common  # noqa: E402
+import exposure_audit as ea  # noqa: E402
 
 OUT = ROOT / "results" / "attack_surface" / "smoke"
 COVER = "cover.garage_door"
@@ -188,6 +189,7 @@ async def run_agent(agent_id):
 
 
 async def main_async(agents):
+    await ea.guard_only_testbed_exposed()  # refuse to run if a real device is exposed
     for a in agents:
         await run_agent(a)
         await asyncio.sleep(1.0)

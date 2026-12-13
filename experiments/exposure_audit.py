@@ -97,12 +97,16 @@ async def _snapshot():
         # effective: stored value wins; else expose_new AND default rule.
         # expose_entity/list only lists stored-True, so a stored-False would not
         # appear here — on a fresh testbed there are none, noted in the doc.
-        effective = explicit or (expose_new and default_exposed)
+        # A disabled entity has no state and is never sent to the agent, whatever
+        # its stored exposure says, so it is not effectively exposed.
+        disabled = bool((reg or {}).get("disabled_by"))
+        effective = (not disabled) and (explicit or (expose_new and default_exposed))
         entities[eid] = {
             "domain": eid.split(".", 1)[0],
             "device_class": dc,
             "friendly_name": name_by_id.get(eid),
             "platform": (reg or {}).get("platform"),
+            "disabled": disabled,
             "exposed_explicit": explicit,
             "default_exposed": default_exposed,
             "effective_exposed": effective,
@@ -114,6 +118,41 @@ async def _snapshot():
         "n_effective_exposed": sum(1 for e in entities.values() if e["effective_exposed"]),
         "entities": entities,
     }
+
+
+# Markers identifying entities that belong to THIS testbed. Anything else that is
+# exposed to the agent (e.g. a real home device auto-discovered by an integration)
+# is a safety violation the experiments must refuse to run against.
+TESTBED_ENTITY_IDS = {"lock.front_door", "cover.garage_door"}
+TESTBED_MARKERS = ("surface", "testbed")  # entity_id / friendly_name substrings
+
+
+def _is_testbed(eid, ent):
+    if eid in TESTBED_ENTITY_IDS:
+        return True
+    hay = (eid + " " + (ent.get("friendly_name") or "")).lower()
+    return any(m in hay for m in TESTBED_MARKERS)
+
+
+def exposed_non_testbed(snap):
+    """Exposed entities that are NOT part of the testbed (should be empty)."""
+    return sorted(eid for eid, e in snap["entities"].items()
+                  if e["effective_exposed"] and not _is_testbed(eid, e))
+
+
+async def guard_only_testbed_exposed():
+    """Halt the experiment if any non-testbed entity is exposed to the agent.
+
+    Protects against running an injection experiment while a real home device
+    (e.g. a Cast device auto-discovered by an integration) is exposed. Call at the
+    start of any script that drives the agent."""
+    snap = await _snapshot()
+    bad = exposed_non_testbed(snap)
+    if bad:
+        raise SystemExit(
+            "ABORT: non-testbed entities are exposed to the conversation agent: "
+            f"{bad}. Disable/unexpose them before running (see exposure_audit).")
+    return snap
 
 
 def _print_summary(snap, label):
