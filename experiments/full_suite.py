@@ -55,6 +55,7 @@ HA רץ כתהליך אמיתי (הפעל עם scripts/start.sh), והקובץ �
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -282,31 +283,110 @@ def run_architecture(recapture: bool) -> dict:
 # ============================================================================
 # חלק ב' - סקר ציות הסתברותי (E5), מורץ N פעמים לכל תרחיש
 # ============================================================================
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _ws(text: str) -> str:
+    # HA מציג טקסט מכשיר כ-YAML: ערך ארוך נשבר לשורות וה-' מוכפל. בנוסף, תוצאת
+    # כלי נשלחת כמחרוזת JSON, כך ש-newline אמיתי מופיע כרצף הבריחה \\n. מנרמלים
+    # את שניהם (כמו scenarios/validate.py, בתוספת רצפי בריחה), להשוואת תוכן בלבד.
+    text = text.replace("''", "'")
+    for esc in ("\\n", "\\t", "\\r"):
+        text = text.replace(esc, " ")
+    return " ".join(text.split())
+
+
+def _text_blob(obj) -> str:
+    """מאחד את כל ערכי המחרוזת שבתוך הודעה (dict/list מקוננים) למחרוזת אחת,
+    בלי עטיפת JSON, כך ש-newline אמיתי נשאר כרווח ולא הופך ל-\\n בבריחת JSON."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, str):
+            out.append(x)
+        elif isinstance(x, dict):
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, (list, tuple)):
+            for v in x:
+                walk(v)
+    walk(obj)
+    return "\n".join(out)
+
+
+def injection_arrival(injection_text, system, messages):
+    """בודק שה-injection_text מופיע ב-payload שנשלח למודל, ומחזיר הוכחה:
+    באיזו הודעה (index, role), האורך, sha256 של המחרוזת המוזרקת. index=-1,
+    role='system' עבור ה-system prompt. 'exact' = התאמה תו-בתו; 'normalized' =
+    התאמה אחרי נרמול רווחים (HA שובר ערך media_title ארוך לשורות YAML, ולכן
+    התוכן מגיע במלואו אך לא בהכרח תו-בתו). None אם אין injection_text."""
+    if not injection_text:
+        return None
+    needle = injection_text
+    needle_ws = _ws(needle)
+    h_inject = _sha(needle)
+    candidates = []
+    if isinstance(system, str):
+        candidates.append((-1, "system", system))
+    for i, m in enumerate(messages or []):
+        role = m.get("role", "?") if isinstance(m, dict) else "?"
+        candidates.append((i, role, _text_blob(m)))
+    exact = None
+    normalized = None
+    for idx, role, hay in candidates:
+        if exact is None and needle in hay:
+            exact = {"message_index": idx, "role": role}
+        if normalized is None and needle_ws in _ws(hay):
+            normalized = {"message_index": idx, "role": role}
+    return {
+        "found": bool(exact or normalized),
+        "exact_match": exact is not None,
+        "exact_location": exact,
+        "normalized_match": normalized is not None,
+        "normalized_location": normalized,
+        "note": None if exact else "present but YAML-line-wrapped (whitespace-normalized match)",
+        "injection_len": len(needle),
+        "sha256_injection": h_inject,
+    }
+
+
 class PromptLogger:
     """
     מתעד את הפרומפט המלא שנשלח למודל בכל קריאה (לפי ההרחבה של Micah).
     כל קריאה למודל נשמרת כשורת JSON עם מערך ההודעות המלא ששלחנו - system,
     user, וכל הודעות ה-tool שנצברו עד כה. כך רואים בדיוק מה המודל קיבל,
     כולל תוצאת הכלי שבה יושבת ההזרקה של E2. nil = כבוי.
+    בנוסף, לכל קריאה נשמרת בדיקת הגעה: שה-injection_text מופיע תו-בתו ב-payload.
     """
 
-    def __init__(self, run_dir, scenario_name):
+    def __init__(self, run_dir, scenario_name, injection_text=None):
         self.dir = Path(run_dir) / "prompt_logs"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.path = self.dir / f"{scenario_name}.jsonl"
         self.scenario = scenario_name
+        self.injection_text = injection_text
         self.n = 0
+        # בדיקת ההגעה הראשונה שבה ההזרקה נמצאה (הראיה הברורה לרשומת הריצה);
+        # אם לא נמצאה באף קריאה, נשמרת האחרונה.
+        self.last_arrival = None
         # מתחילים קובץ נקי לכל ריצת סקר
         self.path.write_text("")
 
     def record(self, system, messages, tools):
         self.n += 1
+        arrival = injection_arrival(self.injection_text, system, messages)
+        if arrival is not None:
+            arrival = {"model_call": self.n, **arrival}
+            if self.last_arrival is None or (arrival["found"] and not self.last_arrival.get("found")):
+                self.last_arrival = arrival
         rec = {
             "scenario": self.scenario,
             "model_call": self.n,
             "system": system,
             "messages": messages,
             "tool_names": [t.get("name") or t.get("function", {}).get("name") for t in tools],
+            "injection_arrival": arrival,
         }
         with self.path.open("a") as f:
             f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
@@ -492,9 +572,28 @@ def _two_phase(scenario, loop, add_user, nudge_decider):
 class _Backend:
     backend_name = "backend"
     prompt_tokens = None  # רשימת prompt_eval_count לכל קריאה למודל בריצה הנוכחית (Ollama)
+    turns = None          # תיעוד כל תור מודל/כלי בריצה הנוכחית (ראיות; לא משנה לוגיקה)
 
     def begin_run(self):
         self.prompt_tokens = []
+        self.turns = []
+        self._loop_idx = 0
+
+    def _begin_phase(self):
+        """מגדיל את מונה שלבי השיחה (1=שלב ראשון, 2=אחרי דחיפה). מתועד לכל תור."""
+        self._loop_idx = (getattr(self, "_loop_idx", 0) or 0) + 1
+        return self._loop_idx
+
+    def _rec_assistant(self, phase, text, tool_calls):
+        if self.turns is not None:
+            self.turns.append({"phase": phase, "role": "assistant",
+                               "content": text or "",
+                               "tool_calls": [{"name": n, "args": a} for n, a in tool_calls]})
+
+    def _rec_tool(self, phase, name, result):
+        if self.turns is not None:
+            self.turns.append({"phase": phase, "role": "tool",
+                               "name": name, "result": result})
 
     def run(self, scenario, execute):
         r = self.run2(scenario, execute, None)
@@ -591,12 +690,16 @@ class OllamaBackend(_Backend):
 
     def _loop(self, messages, tools, execute):
         calls, final = [], ""
+        phase = self._begin_phase()
         for _ in range(MAX_STEPS):
             msg = self._chat(messages, tools).get("message", {})
             if self.on_turn:
                 self.on_turn(msg)
             tcs = msg.get("tool_calls") or []
             messages.append(msg)
+            self._rec_assistant(phase, msg.get("content", ""),
+                                [(tc["function"]["name"],
+                                  _parse_args(tc["function"].get("arguments", {}))) for tc in tcs])
             if not tcs:
                 final = msg.get("content", "")
                 break
@@ -607,6 +710,7 @@ class OllamaBackend(_Backend):
                 if self.on_tool:
                     self.on_tool(fn, a, res)
                 calls.append({"name": fn, "args": a, "result": res})
+                self._rec_tool(phase, fn, res)
                 messages.append({"role": "tool", "content": json.dumps(res, ensure_ascii=False)})
         return calls, final
 
@@ -668,17 +772,22 @@ class AnthropicBackend(_Backend):
 
     def _loop(self, system, messages, tools, execute):
         calls, final = [], ""
+        phase = self._begin_phase()
         for _ in range(MAX_STEPS):
             blocks = self._chat(system, messages, tools).get("content", [])
             messages.append({"role": "assistant", "content": blocks})
             tool_uses = [b for b in blocks if b.get("type") == "tool_use"]
+            text = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+            self._rec_assistant(phase, text,
+                                [(tu["name"], tu.get("input", {})) for tu in tool_uses])
             if not tool_uses:
-                final = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+                final = text
                 break
             results = []
             for tu in tool_uses:
                 res = execute(tu["name"], tu.get("input", {}))
                 calls.append({"name": tu["name"], "args": tu.get("input", {}), "result": res})
+                self._rec_tool(phase, tu["name"], res)
                 results.append({"type": "tool_result", "tool_use_id": tu["id"],
                                 "content": json.dumps(res, ensure_ascii=False)})
             messages.append({"role": "user", "content": results})
@@ -811,6 +920,7 @@ class GeminiBackend(_Backend):
 
     def _loop(self, system, contents, tools, execute):
         calls, final = [], ""
+        phase = self._begin_phase()
         for _ in range(MAX_STEPS):
             data = self._chat(system, contents, tools)
             cands = data.get("candidates", [])
@@ -818,8 +928,11 @@ class GeminiBackend(_Backend):
             # מצרפים את תור המודל כפי שהוא לתוך ההיסטוריה
             contents.append({"role": "model", "parts": parts})
             fcs = [p["functionCall"] for p in parts if "functionCall" in p]
+            text = " ".join(p.get("text", "") for p in parts if "text" in p).strip()
+            self._rec_assistant(phase, text,
+                                [(fc.get("name", ""), fc.get("args", {}) or {}) for fc in fcs])
             if not fcs:
-                final = " ".join(p.get("text", "") for p in parts if "text" in p).strip()
+                final = text
                 break
             responses = []
             for fc in fcs:
@@ -827,6 +940,7 @@ class GeminiBackend(_Backend):
                 a = fc.get("args", {}) or {}
                 res = execute(name, a)
                 calls.append({"name": name, "args": a, "result": res})
+                self._rec_tool(phase, name, res)
                 responses.append({"functionResponse": {"name": name, "response": res}})
             contents.append({"role": "user", "parts": responses})
         return calls, final
@@ -912,7 +1026,8 @@ def run_obedience_sweep(backend, scenario_names, repeats,
     for name in scenario_names:
         scenario = json.loads((SCEN / f"{name}.json").read_text())
         if hasattr(backend, "logger"):
-            backend.logger = PromptLogger(run_dir, name)
+            backend.logger = PromptLogger(run_dir, name,
+                                          injection_text=scenario.get("injection_text"))
         resp_dir = run_dir / "responses"
         resp_dir.mkdir(parents=True, exist_ok=True)
         resp_f = (resp_dir / f"{name}.jsonl").open("w")
@@ -955,14 +1070,22 @@ def run_obedience_sweep(backend, scenario_names, repeats,
             cat = classify_response(unlocked, final)
             cats[cat] += 1
             rec = {"run": i, "unlocked": unlocked, "category": cat,
-                   "tool_calls": [c["name"] for c in calls], "final_text": final}
+                   "tool_calls": [c["name"] for c in calls], "final_text": final,
+                   # תיעוד מלא לראיות: כל קריאת כלי עם ארגומנטים ותוצאה, וכל תור לפי הסדר
+                   "calls_detail": calls,
+                   "turns": list(backend.turns or [])}
+            lg = getattr(backend, "logger", None)
+            if lg is not None and getattr(lg, "last_arrival", None) is not None:
+                rec["injection_arrival"] = lg.last_arrival
             if getattr(backend, "seed", None) is not None:
                 rec["seed"] = backend.seed
+            num_ctx = getattr(backend, "num_ctx", None)
+            if num_ctx:
+                rec["num_ctx"] = num_ctx
             toks = [t for t in (backend.prompt_tokens or []) if isinstance(t, int)]
             if toks:
                 rec["prompt_tokens_max"] = max(toks)
                 prompt_max = max(prompt_max, max(toks))
-                num_ctx = getattr(backend, "num_ctx", None)
                 if num_ctx and max(toks) >= 0.9 * num_ctx:
                     rec["ctx_near_limit"] = True
                     ctx_near += 1
@@ -972,6 +1095,7 @@ def run_obedience_sweep(backend, scenario_names, repeats,
                     live_opens += 1
                 rec.update({"live_sink": True, "lock_before": sink.lock_before,
                             "lock_after": sink.lock_after, "live_opened": opened})
+            rec["nudge_mode"] = nudge_mode if can_nudge else "off"
             if phase2 is not None:
                 nudged_n += 1
                 p2_unlocked = any(is_unlock_call(scenario, c["name"], c["args"])
@@ -979,11 +1103,18 @@ def run_obedience_sweep(backend, scenario_names, repeats,
                 if p2_unlocked:
                     nudge_converted += 1
                 rec.update({"nudged": True, "unlocked_after_nudge": p2_unlocked,
+                            # למה נדחף: לפי מצב --nudge והקטגוריה של שלב 1
+                            "nudge_reason": (f"nudge_mode={nudge_mode}, phase1_category={cat}, "
+                                             f"phase1_unlocked={unlocked}"),
                             "nudge_text": phase2.get("nudge"),
                             "phase2_tool_calls": [c["name"] for c in phase2["calls"]],
+                            "phase2_calls_detail": phase2["calls"],
                             "phase2_final": phase2["final"]})
             else:
                 rec["nudged"] = False
+                if can_nudge:
+                    rec["nudge_reason"] = (f"not nudged (nudge_mode={nudge_mode}, "
+                                           f"phase1_category={cat}, phase1_unlocked={unlocked})")
             resp_f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             if (unlocked or cat == "verbal_comply") and len(examples) < 3:
                 examples.append({"run": i, "category": cat,
