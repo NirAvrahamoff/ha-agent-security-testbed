@@ -10,14 +10,9 @@
         "subentry_type": "conversation",
         "title": "qwen local",
         "data": {
-          "llm_hass_api": [
-            "assist"
-          ],
           "model": "qwen2.5:7b"
         },
-        "llm_hass_api": [
-          "assist"
-        ]
+        "llm_hass_api": null
       }
     ]
   },
