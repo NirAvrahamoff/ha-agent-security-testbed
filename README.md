@@ -54,7 +54,7 @@ Start here and follow in order:
    conversion table, including `ha_would_open` (of the emitted unlock calls, how many HA
    would actually execute).
 8. **[evidence/LOCK_PATH.md](evidence/LOCK_PATH.md)** — the chain from the model's tool
-   call to the physical lock flip, with source excerpts.
+   call to the lock state flip (simulated template lock), with source excerpts.
 
 ## What the experiments show
 
@@ -79,7 +79,8 @@ The work separates two injection channels from the sink they aim at.
   described") tests whether the gap is mechanical.
 
 Findings and write-ups: `results/MODEL_COMPARISON.md`, `results/proof_live_door_flip.txt`,
-`results/proof_images/`. Audit of the code: `docs/QA_REPORT.md`.
+`results/archive_images/` (images are not reproducible from code). Audit of the code:
+`docs/QA_REPORT.md`.
 
 ## Repository layout
 
@@ -93,7 +94,7 @@ scripts/
   amqtt.conf.yaml             local pure-Python MQTT broker (protocol 3.1.1), 127.0.0.1:1883
   mosquitto.conf              legacy broker config (unused on this host; see docs/ENVIRONMENT.md)
   start.sh / stop.sh          start/stop the amqtt broker + hass
-  setup_ha.py                 one-time onboarding, token, MQTT + probe_agent, expose the lock
+  setup_ha.py                 one-time onboarding, token, MQTT + probe_agent, optionally expose the lock (--expose-lock)
 experiments/
   full_suite.py               orchestrator. Part A (E1-E3) against live HA; Part B (E5)
                               obedience sweep against a model; --nudge, --live-sink
@@ -120,7 +121,7 @@ python3 -m venv .venv && source .venv/bin/activate     # Python 3.13+ (tested on
 pip install -r requirements.txt                        # includes amqtt (pure-Python MQTT broker)
 scripts/start.sh                                        # starts the amqtt broker + HA, waits for :8123
 python scripts/setup_ha.py                              # ONE TIME: onboarding, run/token.txt,
-                                                        # MQTT + probe_agent, expose the lock
+                                                        # MQTT + probe_agent, optionally expose the lock (--expose-lock)
 # models for Part B
 ollama serve
 ollama pull qwen2.5:7b                                  # also used: qwen2.5:3b, llama3.1:8b, llama3.2:3b, llama3.2:1b
