@@ -389,6 +389,10 @@ class PromptLogger:
             "tool_names": [t.get("name") or t.get("function", {}).get("name") for t in tools],
             "injection_arrival": arrival,
         }
+        # את סכמת הכלים המלאה כפי שנשלחה שומרים פעם אחת (בקריאה הראשונה), כדי
+        # ש-PROMPTS.md יוכל להציג אותה מתוך הלוג עצמו בלי תפיחת כל רשומה.
+        if self.n == 1:
+            rec["tools_full"] = tools
         with self.path.open("a") as f:
             f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
 
