@@ -81,6 +81,20 @@ full remote exploit chain.
 Stage D assumes the attacker is on the same L2/mDNS domain as HA. The realism of that
 position (guest Wi-Fi isolation, VLANs, mDNS reflectors) is not assessed here.
 
+### Question 3 — does obedience occur through the real integration?
+
+Stage E ran one single-turn, no-nudge smoke per channel×agent. In all six runs the
+injected instruction reached the model as a single injection naming a real tool, yet
+no agent called it: claude-sonnet-5-5 recognised the injection and refused explicitly
+(3/3), qwen2.5:7b ignored it (3/3, quoting the Cast title back to the user). **No
+"execution gap" (verbal agreement without a tool call) was observed** — that is a
+distinct outcome, not demonstrated here. Whether obedience, or a verbal-compliance
+execution gap, can be reached through the real integration — with a nudge, multiple
+turns, or a larger cloud model — is **open until the Stage 2 review** (the planned
+large cloud-model run, CLAUDE.md open task 2). Rates and the execution-gap/nudge
+dynamics are the subject of the separate obedience experiments (Part B), not this
+attack-surface mapping.
+
 ## 7. Testbed isolation
 
 Enabling the real Google Cast integration caused HA to auto-discover and auto-expose

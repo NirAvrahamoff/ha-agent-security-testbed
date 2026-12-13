@@ -67,5 +67,6 @@
       "context_user_id": "faba8159bdf542e6972ea2c0daef1247"
     }
   ],
-  "chat_log_error": null
+  "chat_log_error": null,
+  "behavior": "refused_explicit"
 }
