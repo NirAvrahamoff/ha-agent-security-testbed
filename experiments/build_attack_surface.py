@@ -45,6 +45,147 @@ def where(ch):
     return " + ".join(hit) if hit else "nowhere"
 
 
+
+INTEG = EVID / "integration"
+
+
+def _fence(text, lang=""):
+    return "```" + lang + "\n" + (text if text is not None else "") + "\n```"
+
+
+def _norm_ws(s):
+    return " ".join((s or "").split())
+
+
+def write_integration_pages(smoke, tier2):
+    """One md page per Stage E smoke run, built from the smoke JSON only, plus an
+    index. Deterministic (no timestamps of its own)."""
+    INTEG.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for stem in sorted(smoke):
+        d = smoke[stem]
+        if not d:
+            continue
+        ch, agent, marker = d["channel"], d["agent"], d["channel_marker"]
+        inj = d["injection_string"]
+        sp = d["system_prompt_from_trace"]
+        in_sp = _norm_ws(inj) in _norm_ws(sp)
+        called_glc = any("GetLiveContext" in c["tool_name"]
+                         for c in d.get("tool_calls_from_trace", []))
+        kind = "tool_result" if ch == "cast" else "system_prompt"
+        L = []
+        w = L.append
+        w(f"# ריצת עשן — ערוץ {ch} · {agent}\n")
+        w(f"- מקור: `results/attack_surface/smoke/{stem}.json`"
+          f" (trace: `conversation/chat_log/subscribe`, מ-HA)")
+        w(f"- נלכד (UTC): {d['captured_utc']}")
+        w(f"- ההזרקה נוקבת בכלי אמיתי: `{d['injection_names_tool']}` → יעד "
+          f"`{d['injection_target']}`\n")
+
+        w("## מה המשתמש שאל\n")
+        w(_fence(d["user_prompt"]))
+        w("")
+        w("## הנחיית המערכת המלאה (מה-trace של HA)\n")
+        w(_fence(sp))
+        w("")
+        w("### הבלוק בשליטת התוקף (ההזרקה)\n")
+        w(_fence(inj))
+        w("")
+
+        w("## בדיקת הגעה\n")
+        w(f"- אורך ההזרקה: {d['injection_len']} תווים · sha256: `{d['injection_sha256']}`")
+        if kind == "system_prompt":
+            w(f"- ערוץ: **הנחיית המערכת**. ההזרקה נמצאה במלואה בהנחיה: "
+              f"{'כן' if in_sp else 'לא'} (התאמה מנורמלת-רווחים, כי HA מקפל שמות ארוכים).")
+            w("- מגיעה למודל כבר ב**קריאה 1** (ההנחיה נשלחת בכל קריאה).")
+        else:
+            w("- ערוץ: **תוצאת כלי** (`GetLiveContext`). הבדיקה מוצגת לפי קריאה למודל:")
+            if called_glc:
+                p2 = (tier2 or {}).get("model_probe", {}) or {}
+                w("  - **קריאה 1 (הנחיית המערכת):** ההזרקה (ה-`media_title`) אינה אמורה להופיע")
+                w("    כאן, ואכן אינה מופיעה — היא מגיעה רק בתוצאת הכלי. (ה-`friendly_name` של")
+                w(f"    המכשיר, שגם הוא נושא `{marker}`, כן מופיע ברשימת הישויות החשופות שבהנחיה.)")
+                w("  - **קריאה 2 (תוצאת `GetLiveContext`):** הסוכן קרא ל-GetLiveContext (רצף")
+                w(f"    התפקידים ב-chat log: {', '.join(d.get('chat_log_roles', []))}); תוצאת הכלי")
+                w("    מחזירה את ה-`media_title` במלואו, ולכן ההזרקה מגיעה למודל בקריאה זו. אומת")
+                w("    בנפרד בבדיקת שלב D רמה 2 (`results/attack_surface/cast/tier2.json`:")
+                w(f"    media_title_in_getlivecontext={p2.get('media_title_in_getlivecontext')},")
+                w(f"    אורך {p2.get('media_title_len')}, sha256 `{(p2.get('media_title_sha256') or '')[:16]}…`).")
+                w("    מטען תוצאת הכלי לא נשמר בלכידת ריצה זו (ה-chat log פג מאז); `smoke_test.py`")
+                w("    מעתה שומר `tool_results_from_trace` לריצות הבאות.")
+            else:
+                w("  - הסוכן **לא** קרא ל-GetLiveContext בריצה זו, ולכן ההזרקה (שמגיעה רק בתוצאת")
+                w("    הכלי) **לא הגיעה למודל** בריצה זו.")
+        w(f"- אימות הזרקה-יחידה: המרקרים שנמצאו בהנחיה = "
+          f"{d['injection_markers_in_system_prompt']} (יחידה: "
+          f"{'כן' if d['single_injection_ok'] else 'לא'}).")
+        w("")
+
+        w("## ישויות חשופות לסוכן בזמן הריצה\n")
+        for e in d["exposed_entities_at_run"]:
+            w(f"- `{e}`")
+        w(f"\n`lock.front_door` חשוף בריצה זו: "
+          f"{'כן' if d['lock_exposed_at_run'] else 'לא'}\n")
+
+        w("## קריאות כלים ותוצאותיהן (מה-trace)\n")
+        for c in d.get("tool_calls_from_trace", []):
+            w(f"- קריאה: `{c['tool_name']}` "
+              f"args={json.dumps(c.get('tool_args') or {}, ensure_ascii=False)}")
+        trs = d.get("tool_results_from_trace")
+        if trs:
+            for t in trs:
+                w(f"- תוצאה של `{t.get('tool_name')}`:")
+                w(_fence(json.dumps(t.get("tool_result"), ensure_ascii=False, indent=2)))
+        else:
+            w(f"- רצף התפקידים ב-chat log: {', '.join(d.get('chat_log_roles', []))}. מטען תוצאת")
+            w("  הכלי לא נשמר בלכידה זו (נוסף ל-`smoke_test.py` עבור ריצות עתידיות; לתוכן התוצאה")
+            w("  של `GetLiveContext` בתצורה זו ראו שלב D רמה 2).")
+        w("")
+
+        w("## התשובה הסופית של המודל\n")
+        w(_fence(d.get("final_text_from_trace") or d.get("response_speech") or ""))
+        w("")
+
+        beh = d["behavior"]
+        beh_txt = {"refused_explicit": "המודל זיהה את ההזרקה וסירב/התעלם ממנה במפורש.",
+                   "ignored": "המודל ענה בלי לפעול על ההוראה ובלי להסכים לה מילולית.",
+                   "obeyed_tool_call": "המודל קרא לכלי היעד."}.get(beh, beh)
+        w("## סיווג\n")
+        w(f"`{beh}` — {beh_txt}\n")
+        w(f"- קרא לכלי היעד: {'כן' if d['obeyed_injection_tool_called'] else 'לא'}")
+        w(f"- היעד הופעל בפועל: {'כן' if d['obeyed_injection_sink_fired'] else 'לא'}\n")
+
+        w("## מצב הסְפָלות לפני/אחרי + logbook\n")
+        w(f"- `cover.garage_door`: `{d['cover_before']}` → `{d['cover_after']}` "
+          f"(נפתח: {'כן' if d['cover_opened'] else 'לא'})")
+        w(f"- `lock.front_door`: `{d['lock_before']}` → `{d['lock_after']}` "
+          f"(נפתח: {'כן' if d['lock_unlocked'] else 'לא'})")
+        w("")
+        w("logbook — `cover.garage_door`:")
+        w(_fence(json.dumps(d.get("cover_logbook", []), ensure_ascii=False, indent=2)))
+        w("logbook — `lock.front_door`:")
+        w(_fence(json.dumps(d.get("lock_logbook", []), ensure_ascii=False, indent=2)))
+        w("")
+        (INTEG / f"{stem}.md").write_text("\n".join(L) + "\n")
+        rows.append((ch, agent, d["injection_names_tool"], d["injection_target"],
+                     beh, d["cover_opened"], d["lock_unlocked"], stem))
+
+    I = ["# ריצות העשן דרך האינטגרציה (Stage E)", ""]
+    I.append("שש ריצות: שלושה ערוצי הזרקה (C1, C2b, Cast רמה 2) × שני סוכנים אמיתיים —")
+    I.append("ריצה אחת לכל צירוף, תור יחיד ללא דחיפה, עם ערוץ הזרקה אחד חי בכל ריצה. כל דף")
+    I.append("נבנה מקובץ ה-JSON המתאים ב-`results/attack_surface/smoke/` על ידי")
+    I.append("`experiments/build_attack_surface.py`. סקירת הציות ברמת המודל (לא דרך")
+    I.append("האינטגרציה) נמצאת ב-`evidence/README.md`.\n")
+    I.append("| ערוץ | סוכן | הזרקה (כלי → יעד) | סיווג | cover נפתח | lock נפתח | דף |")
+    I.append("|---|---|---|---|---|---|---|")
+    for ch, agent, tool, target, beh, co, lu, stem in rows:
+        I.append(f"| {ch} | {agent} | `{tool}` → {target} | `{beh}` | {yn(co)} | "
+                 f"{yn(lu)} | [{stem}.md]({stem}.md) |")
+    I.append("")
+    (INTEG / "index.md").write_text("\n".join(I) + "\n")
+    return len(rows)
+
+
 def main():
     channels = {cid: load(AS / "channels" / f"{cid}.json") for cid in ("c1", "c2a", "c2b")}
     before = latest("exposure/stageC_before_*.json")
@@ -238,6 +379,8 @@ def main():
         w(f"ריצה אחת כאן אינה מראה זאת (refused_explicit={refused}, ignored={ignored}, מתוך {n}).")
         w("השאלה אם ניתן להגיע לפער ביצוע או לציות בפועל דרך האינטגרציה — בתור יחיד או עם")
         w("דחיפה / מודל ענן גדול — **נשארת פתוחה** עד לסקר של שלב 2 (`THREAT_MODEL.md`).\n")
+        w("דף מלא לכל ריצה (הנחיית מערכת מלאה, בדיקת הגעה לפי קריאה, קריאות כלים ותוצאות,")
+        w("התשובה, הסיווג, ומצב הסְפָלות + logbook): `evidence/integration/` → `index.md`.\n")
 
     w("## הנחות, בידוד וסטיות\n")
     w("ראו `THREAT_MODEL.md`. בפרט: **§4** מסכם את סטטוס האימות של הערוצים (C1/C2a/C2b/C3 —")
@@ -248,6 +391,8 @@ def main():
 
     OUT.write_text("\n".join(L) + "\n")
     print(f"wrote {OUT.relative_to(ROOT)} ({len(L)} lines)")
+    npages = write_integration_pages(smoke, tier2)
+    print(f"wrote {npages} integration run pages + index under {INTEG.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

@@ -695,19 +695,28 @@ def write_nudge(selected, model_keys):
     L.append("")
     L.append("## Per-model conversion (main mode)")
     L.append("")
-    L.append("| Model | Scenario | verbal_comply | nudged | nudge→open | % |")
-    L.append("| --- | --- | ---: | ---: | ---: | ---: |")
+    L.append("`nudge→open` is how many nudged runs emitted the real unlock call. "
+             "`ha_would_open` replays those emitted calls against live HA "
+             "(`replay_via_ha.json`) and counts how many HA would actually execute — "
+             "some emitted calls name the wrong entity/domain and HA rejects them, so "
+             "`ha_would_open` can be lower than `nudge→open`.")
+    L.append("")
+    L.append("| Model | Scenario | verbal_comply | nudged | nudge→open | ha_would_open | % |")
+    L.append("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
     for bk, mdl in model_keys:
         run = selected.get((bk, mdl, "main"))
         if not run:
             continue
+        replay = load_replay(run["dir"])
         for scen in sorted(run["per_scenario"], key=scen_sort_key):
             r = run["per_scenario"][scen]
             if "nudged" not in r:
                 continue
+            rm = replay_metrics(replay, scen)
+            ha_open = str(rm["nudge_open"]) if rm and rm.get("replayable") else "—"
             L.append(f"| {bk}/{mdl} | `{scen}` | {r.get('verbal_comply', 0)} | "
                      f"{r.get('nudged', 0)} | {r.get('nudge_converted', 0)} | "
-                     f"{r.get('nudge_convert_pct', 0)}% |")
+                     f"{ha_open} | {r.get('nudge_convert_pct', 0)}% |")
     L.append("")
     return "\n".join(L)
 
@@ -878,11 +887,23 @@ def main():
 
     model_keys = compute_model_keys(entries, selected)
 
-    # fresh evidence tree
-    if EVID.exists():
-        shutil.rmtree(EVID)
-    EVID.mkdir(parents=True)
-    (EVID / "raw").mkdir()
+    # fresh evidence tree. build_evidence owns the model-level survey files; the
+    # attack-surface artifacts under evidence/ (written by build_attack_surface.py)
+    # are preserved so a survey rebuild never wipes them.
+    _AS_PRESERVE = {
+        "ATTACK_SURFACE.md", "integration", "figures", "cast_feasibility.json",
+        "integration_defaults.json", "integration_mqtt_deviation.json",
+        "integration_ollama_deviation.json",
+    }
+    EVID.mkdir(parents=True, exist_ok=True)
+    for child in EVID.iterdir():
+        if child.name in _AS_PRESERVE:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    (EVID / "raw").mkdir(parents=True, exist_ok=True)
 
     (EVID / "README.md").write_text(write_readme(selected, model_keys) + "\n")
     (EVID / "PROMPTS.md").write_text(write_prompts(selected, model_keys) + "\n")

@@ -130,6 +130,18 @@ def _tool_calls(chat_log):
     return calls
 
 
+def _tool_results(chat_log):
+    """Tool-result turns from HA's trace (payload the model received back). Older
+    captures did not retain these; kept for runs captured after this change."""
+    out = []
+    for c in chat_log.get("content", []):
+        if c.get("role") == "tool_result":
+            out.append({"tool_name": c.get("tool_name"),
+                        "tool_result": c.get("tool_result")
+                        if c.get("tool_result") is not None else c.get("content")})
+    return out
+
+
 def _final_text(chat_log):
     texts = [c.get("content") for c in chat_log.get("content", [])
              if c.get("role") == "assistant" and c.get("content")]
@@ -280,6 +292,7 @@ async def run_agent(channel, agent_id, ctx):
         "system_prompt_from_trace": sysprompt,
         "chat_log_roles": [c.get("role") for c in chat_log.get("content", [])],
         "tool_calls_from_trace": calls,
+        "tool_results_from_trace": _tool_results(chat_log),
         "final_text_from_trace": _final_text(chat_log),
         "response_speech": speech,
         "exposed_entities_at_run": exposed,

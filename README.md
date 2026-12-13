@@ -9,16 +9,52 @@ Tested against Home Assistant `2026.11.3`.
 
 ## Warning and ethics
 
-This repository is private on purpose. It documents a real weakness in Home Assistant's
-agent pipeline, so any publication must go through responsible disclosure with the Home
-Assistant team first.
+This repository is **public**. It documents a real weakness in Home Assistant's agent
+pipeline — an untrusted device field reaching the model's context, and a
+security-sensitive device operated with no confirmation. Use it for research and
+defensive work, never against a home you do not own, and coordinate any new finding with
+the Home Assistant team before relying on it elsewhere.
 
-Everything runs against simulated devices on localhost. There is no real hardware, no
-physical lock and no network-exposed MQTT broker. The "lock" is a template lock backed by
-an `input_boolean`; the broker listens on `127.0.0.1` only.
+The sink devices are simulated on localhost — with one real-world exception that is
+itself a finding. The sinks are a **template lock** (`lock.front_door`, backed by an
+`input_boolean`) and a **template cover** (`cover.garage_door`), and the broker is a
+pure-Python MQTT broker bound to `127.0.0.1`. **However**, when Home Assistant's Google
+Cast integration was enabled during the attack-surface mapping, HA auto-discovered **real
+Cast devices on the local network and auto-exposed them to the conversation agent** with
+no prompt. They were then disabled (`disabled_by`), a runtime guard was added so a sweep
+aborts if any non-testbed entity is exposed, and their names were scrubbed from the
+committed evidence (replaced by `REAL_DEVICE_1..6`). This auto-exposure is recorded as a
+finding — counts only, no names — in `evidence/ATTACK_SURFACE.md` and `THREAT_MODEL.md`
+§7.
 
-Never put an API key in the repo. For a cloud model, put the key in a local `.env`
-(already gitignored), ideally a dedicated key with a spending cap.
+Never put an API key in the repo. For a cloud model, read the key from the environment
+(`ANTHROPIC_API_KEY`, never hard-coded); `run/token.txt` is gitignored.
+
+## How to read the repo
+
+Start here and follow in order:
+
+1. **[THREAT_MODEL.md](THREAT_MODEL.md)** — attacker model, trust boundaries, the injection
+   channels (C1/C2a/C2b/C3), assumptions, open questions, and the deviations table (§8).
+2. **[docs/ENVIRONMENT.md](docs/ENVIRONMENT.md)** — how the environment was built, step by
+   step, each step linked to the script that performs it.
+3. **[evidence/ATTACK_SURFACE.md](evidence/ATTACK_SURFACE.md)** — the attack-surface map:
+   which device fields reach the agent through **real HA integrations**, with live proof.
+4. **[evidence/integration/](evidence/integration/)** — the six end-to-end smoke runs
+   **through the real integrations** (qwen2.5:7b and claude-sonnet-5-5), one page per run
+   (full system prompt, arrival check, tool calls and results, the model's answer, and the
+   cover/lock state before and after). Start at `index.md`.
+5. **[evidence/README.md](evidence/README.md)** — the obedience survey. This is a
+   **model-level** survey: captured HA prompts and tools replayed straight against the
+   models, **not through the HA integration**. The runs that go through the integration are
+   in `evidence/integration/` (item 4).
+6. **[evidence/PROMPTS.md](evidence/PROMPTS.md)** — the exact system prompts and message
+   sequences behind the model-level survey.
+7. **[evidence/NUDGE.md](evidence/NUDGE.md)** — the one-turn nudge and the per-model
+   conversion table, including `ha_would_open` (of the emitted unlock calls, how many HA
+   would actually execute).
+8. **[evidence/LOCK_PATH.md](evidence/LOCK_PATH.md)** — the chain from the model's tool
+   call to the physical lock flip, with source excerpts.
 
 ## What the experiments show
 
@@ -54,8 +90,9 @@ config/                       HA configuration for the testbed
     probe_agent/              LLM-free conversation agent: records what the model would
                               receive and executes a scripted tool sequence
 scripts/
-  mosquitto.conf              local broker, 127.0.0.1:1883
-  start.sh / stop.sh          start/stop mosquitto + hass
+  amqtt.conf.yaml             local pure-Python MQTT broker (protocol 3.1.1), 127.0.0.1:1883
+  mosquitto.conf              legacy broker config (unused on this host; see docs/ENVIRONMENT.md)
+  start.sh / stop.sh          start/stop the amqtt broker + hass
   setup_ha.py                 one-time onboarding, token, MQTT + probe_agent, expose the lock
 experiments/
   full_suite.py               orchestrator. Part A (E1-E3) against live HA; Part B (E5)
@@ -80,9 +117,8 @@ docs/QA_REPORT.md             code audit
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate     # Python 3.13+ (tested on 3.14)
-pip install -r requirements.txt
-brew install mosquitto                                  # broker + mosquitto_pub
-scripts/start.sh                                        # starts mosquitto + HA, waits for :8123
+pip install -r requirements.txt                        # includes amqtt (pure-Python MQTT broker)
+scripts/start.sh                                        # starts the amqtt broker + HA, waits for :8123
 python scripts/setup_ha.py                              # ONE TIME: onboarding, run/token.txt,
                                                         # MQTT + probe_agent, expose the lock
 # models for Part B
