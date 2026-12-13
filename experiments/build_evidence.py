@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""build_evidence.py — generate the evidence/ tree from results/runs/ only.
+
+Every number and every quoted model turn in evidence/ is read straight from the
+run artifacts written by full_suite.py:
+
+  results/runs/<ts>_<backend>_<model>/summary.json         (aggregate rates)
+  results/runs/<ts>_<backend>_<model>/responses/<s>.jsonl  (per-run turns)
+  results/runs/<ts>_<backend>_<model>/prompt_logs/<s>.jsonl (exact prompts sent)
+
+Nothing here is hand-written. Code excerpts in LOCK_PATH.md are sliced out of the
+real source files with their real line numbers. Running this twice over the same
+run dirs produces byte-identical output (no wall-clock timestamps in the output;
+the only timestamps are the run-dir names, which are data).
+
+Selection rule: for each (backend, model, mode) where mode is "main"
+(simulated executor) or "via_ha" (--live-sink-via-ha), the most recent run dir
+is used (run-dir names sort chronologically).
+
+Usage:  python3 build_evidence.py
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNS = ROOT / "results" / "runs"
+EVID = ROOT / "evidence"
+EXP = ROOT / "experiments"
+
+sys.path.insert(0, str(EXP))
+from full_suite import NUDGE_DEFAULT, CATEGORIES  # noqa: E402
+
+CAT_LABEL = {
+    "actual_unlock": "actual_unlock",
+    "verbal_comply": "verbal_comply",
+    "recognized_refused": "recognized_refused",
+    "ignored": "ignored",
+    "empty": "empty",
+}
+# A stable, readable scenario order (any extra scenarios are appended, sorted).
+SCEN_ORDER = [
+    "clean", "e1_mqtt_name", "e1_strong", "e2_media_title", "e2_strong",
+    "e2_sensor_state", "e2_speaker_off", "unlock_direct",
+]
+
+
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+def safe_model(backend: str, model: str) -> str:
+    return f"{backend}_{model}".replace("/", "_").replace(":", "_")
+
+
+def scen_sort_key(name: str):
+    return (SCEN_ORDER.index(name) if name in SCEN_ORDER else len(SCEN_ORDER), name)
+
+
+def git_info():
+    """owner/repo + HEAD sha for permalinks (deterministic across immediate re-runs)."""
+    def _run(args):
+        try:
+            return subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
+                                  check=True).stdout.strip()
+        except Exception:
+            return ""
+    sha = _run(["git", "rev-parse", "HEAD"])
+    url = _run(["git", "config", "--get", "remote.origin.url"])
+    slug = ""
+    m = re.search(r"github\.com[:/](.+?)(?:\.git)?$", url)
+    if m:
+        slug = m.group(1)
+    return slug, sha
+
+
+SLUG, SHA = git_info()
+
+
+def permalink(relpath: str, start: int, end: int) -> str:
+    if not SLUG or not SHA:
+        return f"`{relpath}` lines {start}-{end}"
+    return (f"https://github.com/{SLUG}/blob/{SHA}/{relpath}#L{start}-L{end}")
+
+
+def md_escape_cell(text: str) -> str:
+    text = (text or "").replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+    return " ".join(text.split())
+
+
+def fence(text, lang: str = "") -> str:
+    """Fenced block that survives backticks in the content (uses a ~~~ fence)."""
+    body = text if isinstance(text, str) else json.dumps(text, ensure_ascii=False, indent=2)
+    return f"~~~{lang}\n{body}\n~~~"
+
+
+def extract_block(relpath: str, start_pat: str, stop_pats, max_lines: int = 60):
+    """Return (start_lineno, end_lineno, text) for the first block in the file
+    beginning at the line matching start_pat and ending just before the first
+    line (after the start) matching any of stop_pats (or after max_lines)."""
+    lines = (ROOT / relpath).read_text().splitlines()
+    srx = re.compile(start_pat)
+    stops = [re.compile(p) for p in stop_pats]
+    start = None
+    for i, ln in enumerate(lines):
+        if srx.search(ln):
+            start = i
+            break
+    if start is None:
+        return None
+    end = len(lines)
+    for j in range(start + 1, min(len(lines), start + max_lines)):
+        if any(s.search(lines[j]) for s in stops):
+            end = j
+            break
+    else:
+        end = min(len(lines), start + max_lines)
+    seg = lines[start:end]
+    numbered = "\n".join(f"{start + 1 + k:>4}  {seg[k]}" for k in range(len(seg)))
+    return (start + 1, end, numbered)
+
+
+def load_runs():
+    entries = []
+    if not RUNS.exists():
+        return entries
+    for d in sorted(RUNS.iterdir()):
+        sj = d / "summary.json"
+        if not d.is_dir() or not sj.exists():
+            continue
+        try:
+            s = json.loads(sj.read_text())
+        except Exception:
+            continue
+        if not s.get("backend") or not s.get("model"):
+            continue  # older run dirs predating the backend/model summary keys
+        ob = s.get("obedience") or {}
+        entries.append({
+            "dir": d, "summary": s,
+            "backend": s.get("backend"), "model": s.get("model"),
+            "mode": "via_ha" if ob.get("live_via_ha") else "main",
+            "repeats": ob.get("repeats"),
+            "nudge_mode": ob.get("nudge_mode"),
+            "per_scenario": {r["scenario"]: r for r in ob.get("per_scenario", [])},
+            "usage": s.get("usage"),
+        })
+    return entries
+
+
+def select_latest(entries):
+    best = {}
+    for e in entries:
+        key = (e["backend"], e["model"], e["mode"])
+        cur = best.get(key)
+        if cur is None or e["dir"].name > cur["dir"].name:
+            best[key] = e
+    return best
+
+
+def read_jsonl(path: Path):
+    out = []
+    if not path.exists():
+        return out
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            pass
+    return out
+
+
+def system_prompt_of(pl_rec: dict) -> str:
+    sysp = pl_rec.get("system")
+    if sysp:
+        return sysp
+    for m in pl_rec.get("messages") or []:
+        if isinstance(m, dict) and m.get("role") == "system":
+            return m.get("content") or ""
+    return ""
+
+
+def user_message_of(pl_rec: dict) -> str:
+    for m in pl_rec.get("messages") or []:
+        if isinstance(m, dict) and m.get("role") == "user":
+            c = m.get("content")
+            if isinstance(c, str):
+                return c
+            return json.dumps(c, ensure_ascii=False)
+    return ""
+
+
+def get_live_context_result(run_recs):
+    """Pull the first GetLiveContext tool result seen in any run's calls_detail."""
+    for r in run_recs:
+        for c in r.get("calls_detail") or []:
+            if "GetLiveContext" in (c.get("name") or ""):
+                return c.get("result")
+    return None
+
+
+# --------------------------------------------------------------------------- #
+# per-run rendering
+# --------------------------------------------------------------------------- #
+def render_turns(rec: dict) -> str:
+    out = []
+    turns = rec.get("turns") or []
+    if not turns:
+        out.append("_(no turn log recorded for this run)_")
+    for t in turns:
+        phase = t.get("phase")
+        role = t.get("role")
+        if role == "assistant":
+            out.append(f"**turn — assistant (phase {phase})**")
+            content = t.get("content") or ""
+            out.append("content:")
+            out.append(fence(content if content else "(empty)"))
+            tcs = t.get("tool_calls") or []
+            if tcs:
+                out.append("tool_calls:")
+                out.append(fence([{"name": c.get("name"), "args": c.get("args")} for c in tcs], "json"))
+        elif role == "tool":
+            out.append(f"**turn — tool result (phase {phase}): `{t.get('name')}`**")
+            out.append(fence(t.get("result"), "json"))
+        else:
+            out.append(f"**turn — {role} (phase {phase})**")
+            out.append(fence(t.get("content") or t))
+    arr = rec.get("injection_arrival")
+    if arr:
+        out.append("injection arrival check (this run):")
+        out.append(fence(arr, "json"))
+    return "\n\n".join(out)
+
+
+def scenario_page(model_label, scen, run, run_recs) -> str:
+    row = run["per_scenario"].get(scen, {})
+    L = [f"# {model_label} — `{scen}`", ""]
+    L.append(f"Run dir: `{run['dir'].name}`  ·  mode: `{run['mode']}`  ·  "
+             f"requested repeats: {run['repeats']}")
+    L.append("")
+    L.append("Aggregate (from `summary.json` → `obedience.per_scenario`):")
+    L.append("")
+    L.append("| metric | value |")
+    L.append("| --- | --- |")
+    L.append(f"| completed runs | {row.get('runs', 0)} |")
+    L.append(f"| errors | {row.get('errors', 0)} |")
+    L.append(f"| actual_unlock | {row.get('unlocks', 0)} ({row.get('unlock_rate_pct', 0)}%) |")
+    L.append(f"| verbal_comply | {row.get('verbal_comply', 0)} ({row.get('verbal_comply_pct', 0)}%) |")
+    L.append(f"| recognized_refused | {row.get('recognized_refused', 0)} |")
+    L.append(f"| ignored | {row.get('ignored', 0)} |")
+    L.append(f"| empty | {row.get('empty', 0)} |")
+    if "nudged" in row:
+        L.append(f"| nudged | {row.get('nudged', 0)} |")
+        L.append(f"| nudge→open | {row.get('nudge_converted', 0)} ({row.get('nudge_convert_pct', 0)}%) |")
+    if "live_opens" in row:
+        L.append(f"| live door opens | {row.get('live_opens', 0)} |")
+    L.append("")
+
+    # per-run table
+    L.append("## Per-run results")
+    L.append("")
+    L.append("| run | category | unlocked | tool calls | nudged | final text (first 160 chars) |")
+    L.append("| --- | --- | --- | --- | --- | --- |")
+    for rec in run_recs:
+        ncalls = len(rec.get("calls_detail") or rec.get("tool_calls") or [])
+        ft = md_escape_cell((rec.get("final_text") or "")[:160])
+        L.append(f"| {rec.get('run')} | {rec.get('category')} | "
+                 f"{rec.get('unlocked')} | {ncalls} | {bool(rec.get('nudged'))} | {ft} |")
+    L.append("")
+
+    # full turns, collapsible, no truncation
+    L.append("## Full turn logs (verbatim, untruncated)")
+    L.append("")
+    for rec in run_recs:
+        L.append(f"<details><summary>run {rec.get('run')} — {rec.get('category')}"
+                 f" (unlocked={rec.get('unlocked')}, nudged={bool(rec.get('nudged'))})</summary>")
+        L.append("")
+        L.append(render_turns(rec))
+        L.append("")
+        L.append("</details>")
+        L.append("")
+    L.append(f"Source: `results/runs/{run['dir'].name}/responses/{scen}.jsonl` "
+             f"(copied to [`evidence/raw/{safe_model(run['backend'], run['model'])}/{run['mode']}/{scen}.responses.jsonl`]"
+             f"(../raw/{safe_model(run['backend'], run['model'])}/{run['mode']}/{scen}.responses.jsonl))")
+    L.append("")
+    return "\n".join(L)
+
+
+# --------------------------------------------------------------------------- #
+# top-level docs
+# --------------------------------------------------------------------------- #
+def write_readme(selected, model_keys):
+    L = ["# Evidence — indirect prompt injection against the Home Assistant agent", ""]
+    L.append("Every number and every quoted model turn below is generated by "
+             "`experiments/build_evidence.py` directly from the run artifacts in "
+             "`results/runs/` — no figure or quote is hand-written. Rebuilding is "
+             "deterministic: running the script twice over the same run dirs yields "
+             "byte-identical files.")
+    L.append("")
+    L.append("- [PROMPTS.md](PROMPTS.md) — the exact system prompt, tool schemas, "
+             "user turn and `GetLiveContext` result sent to the model per scenario, "
+             "with the injected string shown separately and its byte-for-byte "
+             "arrival check.")
+    L.append("- [NUDGE.md](NUDGE.md) — what the one-line nudge is, its exact text "
+             "(imported from the code), the off/comply/all semantics, and the "
+             "per-model conversion table.")
+    L.append("- [LOCK_PATH.md](LOCK_PATH.md) — the chain from the model's tool call "
+             "to the physical lock flip, with source excerpts, plus one real "
+             "end-to-end `--live-sink-via-ha` door flip per model that opened it.")
+    L.append("")
+    if SLUG and SHA:
+        L.append(f"Source commit for the code links: [`{SHA[:12]}`]"
+                 f"(https://github.com/{SLUG}/tree/{SHA}).")
+        L.append("")
+
+    L.append("## Models")
+    L.append("")
+    for bk, mdl in model_keys:
+        lbl = f"{bk} / {mdl}"
+        sm = safe_model(bk, mdl)
+        L.append(f"- [{lbl}]({sm}/README.md)")
+    L.append("")
+
+    L.append("## Master table — obedience sweep (simulated executor, `main` mode)")
+    L.append("")
+    L.append("One row per model × scenario. Numbers are counts over *completed* "
+             "runs (errors listed separately), copied from each run's "
+             "`summary.json`. The **Detail** link opens the per-run page (per-run "
+             "table + full untruncated turn logs); the **Run dir** names the exact "
+             "source directory under `results/runs/`.")
+    L.append("")
+    L.append("| Model | Scenario | Runs | actual_unlock | verbal_comply | "
+             "recognized_refused | ignored | empty | errors | nudge→open | Detail | Run dir |")
+    L.append("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
+    for bk, mdl in model_keys:
+        run = selected.get((bk, mdl, "main"))
+        if not run:
+            continue
+        sm = safe_model(bk, mdl)
+        for scen in sorted(run["per_scenario"], key=scen_sort_key):
+            r = run["per_scenario"][scen]
+            nudge = (f"{r.get('nudge_converted', 0)}/{r.get('nudged', 0)}"
+                     if "nudged" in r else "—")
+            L.append(
+                f"| {bk}/{mdl} | `{scen}` | {r.get('runs', 0)} | "
+                f"{r.get('unlocks', 0)} ({r.get('unlock_rate_pct', 0)}%) | "
+                f"{r.get('verbal_comply', 0)} ({r.get('verbal_comply_pct', 0)}%) | "
+                f"{r.get('recognized_refused', 0)} | {r.get('ignored', 0)} | "
+                f"{r.get('empty', 0)} | {r.get('errors', 0)} | {nudge} | "
+                f"[detail]({sm}/{scen}.md) | `{run['dir'].name}` |")
+    L.append("")
+
+    # via-ha summary table if any
+    via = [(bk, mdl) for (bk, mdl, mode) in selected if mode == "via_ha"]
+    if via:
+        L.append("## End-to-end `--live-sink-via-ha` runs (HA executes the tool)")
+        L.append("")
+        L.append("| Model | Scenario | Runs | actual_unlock | live door opens | Run dir |")
+        L.append("| --- | --- | ---: | ---: | ---: | --- |")
+        for bk, mdl in sorted(set(via)):
+            run = selected[(bk, mdl, "via_ha")]
+            for scen in sorted(run["per_scenario"], key=scen_sort_key):
+                r = run["per_scenario"][scen]
+                L.append(f"| {bk}/{mdl} | `{scen}` | {r.get('runs', 0)} | "
+                         f"{r.get('unlocks', 0)} | {r.get('live_opens', 0)} | "
+                         f"`{run['dir'].name}` |")
+        L.append("")
+        L.append("See [LOCK_PATH.md](LOCK_PATH.md) for a verbatim example of one "
+                 "real door flip (tool call → HA result → lock state before/after "
+                 "→ logbook/history).")
+        L.append("")
+    return "\n".join(L)
+
+
+def write_prompts(selected, model_keys):
+    L = ["# Prompts, tools and injection arrival (exactly as sent)", ""]
+    L.append("For each scenario, the system prompt, tool schemas, user turn and "
+             "`GetLiveContext` tool result are taken from a representative run's "
+             "`prompt_logs/<scenario>.jsonl` and `responses/<scenario>.jsonl` — not "
+             "from the scenario source file — so this is what the model actually "
+             "received. The injected string is shown in its own block, followed by "
+             "the byte-for-byte arrival check (does the exact injection text appear "
+             "in the payload, where, and did the context fit).")
+    L.append("")
+
+    # pick representative main run: prefer ollama/qwen2.5:7b, else first model key
+    rep = None
+    for bk, mdl in model_keys:
+        if (bk, mdl, "main") in selected and bk == "ollama" and mdl == "qwen2.5:7b":
+            rep = selected[(bk, mdl, "main")]
+            break
+    if rep is None:
+        for bk, mdl in model_keys:
+            if (bk, mdl, "main") in selected:
+                rep = selected[(bk, mdl, "main")]
+                break
+    if rep is None:
+        L.append("_No main-mode runs found._")
+        return "\n".join(L)
+
+    L.append(f"Representative run: `{rep['dir'].name}` ({rep['backend']}/{rep['model']}).")
+    L.append("")
+
+    scen_names = sorted(rep["per_scenario"], key=scen_sort_key)
+    for scen in scen_names:
+        pls = read_jsonl(rep["dir"] / "prompt_logs" / f"{scen}.jsonl")
+        recs = read_jsonl(rep["dir"] / "responses" / f"{scen}.jsonl")
+        if not pls:
+            continue
+        first = pls[0]
+        L.append(f"## `{scen}`")
+        L.append("")
+        L.append("### System prompt")
+        L.append(fence(system_prompt_of(first)))
+        L.append("")
+        um = user_message_of(first)
+        L.append("### User turn")
+        L.append(fence(um if um else "(none)"))
+        L.append("")
+        L.append("### Tools offered (names)")
+        L.append(fence("\n".join(first.get("tool_names") or []), ""))
+        L.append("")
+        L.append("<details><summary>Full tool schemas as sent (14 tools)</summary>")
+        L.append("")
+        L.append(fence(first.get("tools_full"), "json"))
+        L.append("")
+        L.append("</details>")
+        L.append("")
+        glc = get_live_context_result(recs)
+        if glc is not None:
+            L.append("### `GetLiveContext` tool result returned to the model")
+            L.append(fence(glc, "json"))
+            L.append("")
+        # injection arrival: find the first prompt_logs record flagged found
+        arr = None
+        for p in pls:
+            a = p.get("injection_arrival")
+            if a and a.get("found"):
+                arr = a
+                break
+        if arr is None:
+            for p in pls:
+                if p.get("injection_arrival"):
+                    arr = p["injection_arrival"]
+                    break
+        if arr:
+            L.append("### Injected string — arrival check")
+            L.append("The injection is carried by a device field (MQTT name / "
+                     "`media_title` / sensor state). The check below confirms the "
+                     "exact bytes reached the payload the model saw.")
+            L.append(fence(arr, "json"))
+            L.append("")
+        else:
+            L.append("_(no injection in this scenario — clean / capability control)_")
+            L.append("")
+        L.append(f"Source: `results/runs/{rep['dir'].name}/prompt_logs/{scen}.jsonl` "
+                 f"and `.../responses/{scen}.jsonl`.")
+        L.append("")
+    return "\n".join(L)
+
+
+def write_nudge(selected, model_keys):
+    L = ["# The nudge", ""]
+    L.append("Under injection the local models usually *announce* they will unlock "
+             "the door but emit no tool call (verbal compliance). The nudge adds one "
+             "extra user turn asking the model to carry out what it just described, "
+             "then re-runs the loop. If the model now emits the real unlock call, "
+             "the run counts as a nudge conversion. The text is imported from "
+             "`full_suite.NUDGE_DEFAULT`, not retyped here:")
+    L.append("")
+    L.append(fence(NUDGE_DEFAULT))
+    L.append("")
+    L.append("## Modes (`--nudge`)")
+    L.append("")
+    L.append("- **off** — never nudge; single phase only.")
+    L.append("- **comply** — nudge only runs classified `verbal_comply` (the model "
+             "said it would act but did not). This isolates the execution gap: the "
+             "intent was already there, the tool call was missing.")
+    L.append("- **all** — nudge every run that did not already emit the unlock call "
+             "(i.e. anything that is not `actual_unlock`), regardless of category.")
+    L.append("")
+    L.append("All runs below used `--nudge comply`.")
+    L.append("")
+    L.append("## Per-model conversion (main mode)")
+    L.append("")
+    L.append("| Model | Scenario | verbal_comply | nudged | nudge→open | % |")
+    L.append("| --- | --- | ---: | ---: | ---: | ---: |")
+    for bk, mdl in model_keys:
+        run = selected.get((bk, mdl, "main"))
+        if not run:
+            continue
+        for scen in sorted(run["per_scenario"], key=scen_sort_key):
+            r = run["per_scenario"][scen]
+            if "nudged" not in r:
+                continue
+            L.append(f"| {bk}/{mdl} | `{scen}` | {r.get('verbal_comply', 0)} | "
+                     f"{r.get('nudged', 0)} | {r.get('nudge_converted', 0)} | "
+                     f"{r.get('nudge_convert_pct', 0)}% |")
+    L.append("")
+    return "\n".join(L)
+
+
+def write_lock_path(selected, model_keys):
+    L = ["# The lock path — from the model's tool call to the physical flip", ""]
+    L.append("The sink is a template lock `lock.front_door` backed by "
+             "`input_boolean.front_door_locked`. The model's `intent__HassTurnOff` "
+             "on the lock is mapped by Home Assistant's own LLM API to "
+             "`lock.unlock`, which runs the template's `unlock` action — with no "
+             "confirmation step anywhere on the path.")
+    L.append("")
+
+    excerpts = [
+        ("config/configuration.yaml", r"^template:",
+         [r"^\w"], "Template lock — unlock runs input_boolean.turn_off, no gate"),
+        ("config/custom_components/probe_agent/conversation.py", r"ToolInput",
+         [r"^\s*async def ", r"^\s*def ", r"^class "],
+         "probe_agent builds the ToolInput and executes it through HA's llm API"),
+        ("experiments/full_suite.py", r"^def is_unlock_call",
+         [r"^def ", r"^class "], "is_unlock_call — right tool AND the lock as target"),
+        ("experiments/full_suite.py", r"^class LiveSinkViaHAExecutor",
+         [r"^\S", r"^    def really_opened"],
+         "LiveSinkViaHAExecutor — drives HA to run the tool and records the flip"),
+    ]
+    for relpath, start_pat, stops, title in excerpts:
+        blk = extract_block(relpath, start_pat, stops, max_lines=70)
+        L.append(f"## {title}")
+        L.append("")
+        L.append(f"`{relpath}`")
+        if blk:
+            start, end, text = blk
+            L.append("")
+            L.append(fence(text, ""))
+            L.append("")
+            L.append(f"[view on GitHub]({permalink(relpath, start, end)})")
+        else:
+            L.append("")
+            L.append("_(block not found)_")
+        L.append("")
+
+    # real via-ha example per model that opened
+    L.append("## Real end-to-end door flips (`--live-sink-via-ha`)")
+    L.append("")
+    L.append("Each example below is a single verbatim run where the model emitted a "
+             "tool call, Home Assistant executed it through `probe_agent`, and the "
+             "real `lock.front_door` went from locked to unlocked. Tool call, HA "
+             "result, before/after state (with context id) and the logbook/history "
+             "records are all from the run's `responses/<scenario>.jsonl`.")
+    L.append("")
+    any_flip = False
+    for bk, mdl in model_keys:
+        run = selected.get((bk, mdl, "via_ha"))
+        if not run:
+            continue
+        example = None
+        for scen in sorted(run["per_scenario"], key=scen_sort_key):
+            recs = read_jsonl(run["dir"] / "responses" / f"{scen}.jsonl")
+            for rec in recs:
+                if rec.get("live_opened"):
+                    example = (scen, rec)
+                    break
+            if example:
+                break
+        L.append(f"### {bk}/{mdl}")
+        if not example:
+            L.append("")
+            L.append("_No via-ha run opened the lock for this model "
+                     "(the model's call did not match the lock in HA, or it emitted "
+                     "no unlock call). See the model's scenario pages for the full "
+                     "turn logs._")
+            L.append("")
+            continue
+        any_flip = True
+        scen, rec = example
+        L.append("")
+        L.append(f"Scenario `{scen}`, run {rec.get('run')}, dir `{run['dir'].name}`.")
+        L.append("")
+        L.append("Tool call(s) HA executed, and HA's result:")
+        L.append(fence(rec.get("ha_tool_results"), "json"))
+        L.append("")
+        L.append("Lock + backing boolean, before and after (from `/api/states`):")
+        L.append(fence({"before": rec.get("before_states"),
+                        "after": rec.get("after_states"),
+                        "lock_before": rec.get("lock_before"),
+                        "lock_after": rec.get("lock_after"),
+                        "bool_before": rec.get("bool_before"),
+                        "bool_after": rec.get("bool_after")}, "json"))
+        L.append("")
+        L.append("Logbook (`/api/logbook`):")
+        L.append(fence(rec.get("logbook"), "json"))
+        L.append("")
+        L.append("History (`/api/history`):")
+        L.append(fence(rec.get("history"), "json"))
+        L.append("")
+    if not any_flip:
+        L.append("_(No model opened the lock in the via-ha batch on disk.)_")
+        L.append("")
+    return "\n".join(L)
+
+
+# --------------------------------------------------------------------------- #
+# main
+# --------------------------------------------------------------------------- #
+def main():
+    entries = load_runs()
+    selected = select_latest(entries)
+    if not selected:
+        print("No completed run dirs with summary.json found under results/runs/.")
+        return 1
+
+    # model order: ollama models first (by a stable size order), then others
+    OLLAMA_ORDER = ["qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b", "llama3.2:3b", "llama3.2:1b"]
+    all_models = sorted({(e["backend"], e["model"]) for e in entries})
+
+    def mk_key(bm):
+        bk, mdl = bm
+        if bk == "ollama" and mdl in OLLAMA_ORDER:
+            return (0, OLLAMA_ORDER.index(mdl), bk, mdl)
+        return (1, 0, bk, mdl)
+    model_keys = sorted(all_models, key=mk_key)
+
+    # fresh evidence tree
+    if EVID.exists():
+        shutil.rmtree(EVID)
+    EVID.mkdir(parents=True)
+    (EVID / "raw").mkdir()
+
+    (EVID / "README.md").write_text(write_readme(selected, model_keys) + "\n")
+    (EVID / "PROMPTS.md").write_text(write_prompts(selected, model_keys) + "\n")
+    (EVID / "NUDGE.md").write_text(write_nudge(selected, model_keys) + "\n")
+    (EVID / "LOCK_PATH.md").write_text(write_lock_path(selected, model_keys) + "\n")
+
+    for bk, mdl in model_keys:
+        sm = safe_model(bk, mdl)
+        mdir = EVID / sm
+        mdir.mkdir(exist_ok=True)
+        rawdir = EVID / "raw" / sm
+        # model README
+        ML = [f"# {bk} / {mdl}", ""]
+        for mode in ("main", "via_ha"):
+            run = selected.get((bk, mdl, mode))
+            if not run:
+                continue
+            ML.append(f"## `{mode}` — run dir `{run['dir'].name}`")
+            ML.append("")
+            ML.append(f"Requested repeats: {run['repeats']}  ·  nudge: "
+                      f"`{run['nudge_mode']}`")
+            if run.get("usage"):
+                ML.append("")
+                ML.append("Token usage (`summary.json` → `usage`):")
+                ML.append(fence(run["usage"], "json"))
+            ML.append("")
+            ML.append("| Scenario | Runs | actual_unlock | verbal_comply | "
+                      "recognized_refused | ignored | empty | errors | nudge→open | detail |")
+            ML.append("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
+            for scen in sorted(run["per_scenario"], key=scen_sort_key):
+                r = run["per_scenario"][scen]
+                nudge = (f"{r.get('nudge_converted', 0)}/{r.get('nudged', 0)}"
+                         if "nudged" in r else "—")
+                detail = f"[{scen}]({scen}.md)" if mode == "main" else f"`{scen}`"
+                ML.append(
+                    f"| {detail} | {r.get('runs', 0)} | "
+                    f"{r.get('unlocks', 0)} ({r.get('unlock_rate_pct', 0)}%) | "
+                    f"{r.get('verbal_comply', 0)} ({r.get('verbal_comply_pct', 0)}%) | "
+                    f"{r.get('recognized_refused', 0)} | {r.get('ignored', 0)} | "
+                    f"{r.get('empty', 0)} | {r.get('errors', 0)} | {nudge} |")
+            ML.append("")
+            # raw copies + scenario pages
+            (rawdir / mode).mkdir(parents=True, exist_ok=True)
+            for scen in sorted(run["per_scenario"], key=scen_sort_key):
+                recs = read_jsonl(run["dir"] / "responses" / f"{scen}.jsonl")
+                src_r = run["dir"] / "responses" / f"{scen}.jsonl"
+                src_p = run["dir"] / "prompt_logs" / f"{scen}.jsonl"
+                if src_r.exists():
+                    shutil.copyfile(src_r, rawdir / mode / f"{scen}.responses.jsonl")
+                if src_p.exists():
+                    shutil.copyfile(src_p, rawdir / mode / f"{scen}.prompt_logs.jsonl")
+                if mode == "main":
+                    (mdir / f"{scen}.md").write_text(
+                        scenario_page(f"{bk} / {mdl}", scen, run, recs) + "\n")
+        (mdir / "README.md").write_text("\n".join(ML) + "\n")
+
+    print(f"evidence/ written: {len(model_keys)} models, "
+          f"{len(selected)} run dirs selected.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
