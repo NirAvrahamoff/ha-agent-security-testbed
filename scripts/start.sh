@@ -5,9 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 HASS="${HASS:-hass}"
 mkdir -p run
-pkill -f "mosquitto -c scripts/mosquitto.conf" 2>/dev/null || true
-mosquitto -c scripts/mosquitto.conf > run/mosquitto.log 2>&1 &
-echo $! > run/mosquitto.pid
+# MQTT broker: pure-Python amqtt (mosquitto has no Intel x86_64 Homebrew bottle).
+# Needs the venv active so the `amqtt` console script is on PATH.
+pkill -f "amqtt -c scripts/amqtt.conf.yaml" 2>/dev/null || true
+amqtt -c scripts/amqtt.conf.yaml > run/mqtt.log 2>&1 &
+echo $! > run/mqtt.pid
 "$HASS" -c config > run/hass.log 2>&1 &
 echo $! > run/hass.pid
 echo "Waiting for Home Assistant on :8123 ..."

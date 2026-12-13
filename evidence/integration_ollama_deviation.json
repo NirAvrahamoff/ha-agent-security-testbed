@@ -1,0 +1,10 @@
+{
+  "integration": "ollama",
+  "change": "enable Device control on the conversation subentry",
+  "field": "llm_hass_api",
+  "default": null,
+  "after_deviation": [
+    "assist"
+  ],
+  "note": "Ollama's conversation subentry has no llm_hass_api by default (no device control); this run set it to [assist] via the subentry reconfigure flow. Anthropic sets llm_hass_api=[assist] by DEFAULT (see integration_defaults.json once captured)."
+}

@@ -21,3 +21,9 @@ results/runs/
 
 # local snapshots of untracked run artifacts (never committed)
 results/archive/
+
+# HA recorder database (local only)
+config/home-assistant_v2.db*
+config/.storage/
+config/*.log
+config/probe_logs/

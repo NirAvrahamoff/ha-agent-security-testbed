@@ -1,0 +1,102 @@
+{
+  "stage": "D — evidence: real Cast devices auto-added + auto-exposed",
+  "captured_utc": "2026-12-13T16:07:59.855399+00:00",
+  "finding": "When the Google Cast integration was enabled, real Cast devices on the LAN were discovered and a media_player entity was created and exposed to the conversation agent for each — with no per-device confirmation and no separate config flow.",
+  "n_real_cast_devices": 6,
+  "all_share_one_config_entry": true,
+  "cast_config_entries": 1,
+  "pending_cast_config_flows": 0,
+  "separate_config_flow_per_device": false,
+  "state_now": "disabled in HA (registry disabled_by=user); kept for provenance",
+  "names_note": "names redacted to REAL_DEVICE_N; UUIDs/identifiers hashed; real->placeholder map only in gitignored run/",
+  "appeared_in_system_prompt": {
+    "source": "results/attack_surface/smoke/*.json @ commit 60d83ba (pre cover-only re-run)",
+    "media_player_blocks_in_system_prompt": 6
+  },
+  "devices": [
+    {
+      "placeholder": "REAL_DEVICE_5",
+      "entity_id_redacted": "media_player.real_device_5",
+      "entity_created_at": 1797175917.834967,
+      "device_created_at": 1797175917.834911,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "168a83078681284c",
+      "device_identifiers_sha256": [
+        "12b93870997c84a7"
+      ],
+      "has_separate_config_flow": false
+    },
+    {
+      "placeholder": "REAL_DEVICE_6",
+      "entity_id_redacted": "media_player.real_device_6",
+      "entity_created_at": 1797175917.832704,
+      "device_created_at": 1797175917.832643,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "32a70e572f7f0776",
+      "device_identifiers_sha256": [
+        "fab6e98c76081596"
+      ],
+      "has_separate_config_flow": false
+    },
+    {
+      "placeholder": "REAL_DEVICE_1",
+      "entity_id_redacted": "media_player.real_device_1",
+      "entity_created_at": 1797175917.824457,
+      "device_created_at": 1797175917.824214,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "5a54008eaef278a9",
+      "device_identifiers_sha256": [
+        "53f634f7aba2bba0"
+      ],
+      "has_separate_config_flow": false
+    },
+    {
+      "placeholder": "REAL_DEVICE_2",
+      "entity_id_redacted": "media_player.real_device_2",
+      "entity_created_at": 1797175917.836132,
+      "device_created_at": 1797175917.836082,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "2f5b71c8a8a57bc3",
+      "device_identifiers_sha256": [
+        "a49e6555d3b19099"
+      ],
+      "has_separate_config_flow": false
+    },
+    {
+      "placeholder": "REAL_DEVICE_3",
+      "entity_id_redacted": "media_player.real_device_3",
+      "entity_created_at": 1797175917.836847,
+      "device_created_at": 1797175917.8368,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "d092dd388c3d5ff4",
+      "device_identifiers_sha256": [
+        "95bd7a3a3500c437"
+      ],
+      "has_separate_config_flow": false
+    },
+    {
+      "placeholder": "REAL_DEVICE_4",
+      "entity_id_redacted": "media_player.real_device_4",
+      "entity_created_at": 1797175917.833851,
+      "device_created_at": 1797175917.833805,
+      "config_entry_id": "01M9R0GF4ZR9ZRMMTGMCJVAF3T",
+      "platform": "cast",
+      "disabled_by": "user",
+      "unique_id_sha256": "8a7eb189d8cb7b51",
+      "device_identifiers_sha256": [
+        "1a5e610693862df8"
+      ],
+      "has_separate_config_flow": false
+    }
+  ]
+}

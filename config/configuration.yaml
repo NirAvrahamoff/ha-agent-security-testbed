@@ -14,6 +14,9 @@ input_boolean:
   front_door_locked:
     name: Front door locked (backing state)
     initial: true
+  garage_door_closed:
+    name: Garage door closed (backing state)
+    initial: true
 
 template:
   - lock:
@@ -28,8 +31,31 @@ template:
           - action: input_boolean.turn_off
             target:
               entity_id: input_boolean.front_door_locked
+  # Second security-sensitive sink for the attack-surface mapping: a garage door
+  # (device_class garage) backed by input_boolean.garage_door_closed, exactly like
+  # the lock. open_cover -> boolean off -> state "open"; close_cover -> on -> "closed".
+  - cover:
+      - name: Garage Door
+        unique_id: testbed_garage_door
+        device_class: garage
+        state: "{{ 'closed' if is_state('input_boolean.garage_door_closed', 'on') else 'open' }}"
+        open_cover:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: input_boolean.garage_door_closed
+        close_cover:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.garage_door_closed
 
 logger:
   default: warning
   logs:
     custom_components.probe_agent: info
+
+# recorder/history/logbook: enable the REST history endpoints so the
+# --live-sink-via-ha evidence can pull the lock's state-change records
+# (timestamps + context id). Local SQLite only; DB is gitignored.
+recorder:
+history:
+logbook:

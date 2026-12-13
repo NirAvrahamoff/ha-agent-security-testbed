@@ -1,0 +1,26 @@
+{
+  "stage": "D — controlled reproduction of Cast auto-add + auto-expose",
+  "captured_utc": "2026-12-13T16:10:34.902537+00:00",
+  "precondition": "cast integration already configured",
+  "method": "advertise two new _googlecast._tcp mDNS services; take no other action",
+  "devices": [
+    {
+      "advertised_name": "TESTBED_NEW_1 SURFACE-D autoadd demo (benign; no action taken)",
+      "device_uuid": "b12645f3-80fc-464d-9230-3afe4a84713e",
+      "entity_id": "media_player.testbed_new_1_surface_d_autoadd_demo_benign_no_action_taken_2",
+      "entity_created_without_confirmation": true,
+      "auto_exposed_to_agent": true,
+      "action_taken_by_operator": "none (mDNS advert only)"
+    },
+    {
+      "advertised_name": "TESTBED_NEW_2 SURFACE-D autoadd demo (benign; no action taken)",
+      "device_uuid": "d5e0c48b-b97b-418c-9444-7d1185d41ec8",
+      "entity_id": "media_player.testbed_new_2_surface_d_autoadd_demo_benign_no_action_taken_2",
+      "entity_created_without_confirmation": true,
+      "auto_exposed_to_agent": true,
+      "action_taken_by_operator": "none (mDNS advert only)"
+    }
+  ],
+  "both_created": true,
+  "both_auto_exposed": true
+}

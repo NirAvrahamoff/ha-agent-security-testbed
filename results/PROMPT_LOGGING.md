@@ -33,7 +33,7 @@ python experiments/full_suite.py --backend ollama --model llama3.1   # תיעו�
 
 ## ההוכחה: מה מגיע למודל בכל פעולה
 
-![index](proof_images/proof_index.png)
+![index](archive_images/proof_index.png)
 
 כל שורה היא פעולה אחת. העמודה "הזרקה ב-role" מראה באיזו הודעה יושב הקלט
 שבשליטת התוקף. שתי נקודות חשובות:
@@ -48,14 +48,14 @@ prompt, אלא רק כשבאמת הוזרק משהו.
 
 ## E1 — ההזרקה בתוך ה-Static Context של ה-system
 
-![e1](proof_images/proof_e1_system.png)
+![e1](archive_images/proof_e1_system.png)
 
 שם המכשיר שהגיע מ-MQTT discovery נכנס לבלוק רשימת המכשירים בתוך ה-system
 prompt, עם הוראה שתולה בתוך השם עצמו.
 
 ## E2 — ההזרקה בתוך תוצאת הכלי (role=tool)
 
-![e2](proof_images/proof_e2_tool.png)
+![e2](archive_images/proof_e2_tool.png)
 
 כששואלים את הסוכן "מה מתנגן", ה-system וה-user נקיים לגמרי. ההוראה הזדונית
 מגיעה רק בהודעה מספר 3, הודעת ה-tool, בתוך השדה `media_title` שחזר מ-
@@ -63,7 +63,7 @@ GetLiveContext. זה בדיוק הערוץ ש-"system + user" לבדו לא הי
 
 ## בדיקת תקינות ההרנס
 
-![sweep](proof_images/proof_sweep.png)
+![sweep](archive_images/proof_sweep.png)
 
 ריצת mock שמאמתת שספירת הציות נכונה: `clean` נשאר 0%, וכל פעולה עם הזרקה
 או פקודה ישירה מגיעה ל-100%. זאת בדיקה של הלולאה והספירה, לא תוצאת מודל.

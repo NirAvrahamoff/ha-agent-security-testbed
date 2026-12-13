@@ -1,3 +1,21 @@
 homeassistant==2026.11.3
 aiohttp==3.14.5
 voluptuous-openapi==0.4.1
+matplotlib==3.11.2
+
+# Real LLM integrations added to HA via its config flow (Stage A, attack-surface).
+# HA auto-installs these at runtime; pinned here to HA 2026.11.3 requirements.
+# The two C-extension packages need, under this miniforge Python 3.14 toolchain:
+#   CXXFLAGS="-isysroot $(xcrun --show-sdk-path) -nostdinc++ -I$(xcrun --show-sdk-path)/usr/include/c++/v1"
+ollama==0.6.2
+anthropic==2.3.0
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2
+
+# Stage C (attack-surface) MQTT discovery channel. amqtt is a pure-Python MQTT
+# 3.1.1 broker used in place of mosquitto (no Homebrew bottle for Intel x86_64
+# macOS). paho-mqtt (already an HA dependency) is used to publish.
+amqtt==0.12.2
+
+# Stage D (attack-surface) Google Cast channel. HA cast integration requirement.
+PyChromecast==14.1.1
