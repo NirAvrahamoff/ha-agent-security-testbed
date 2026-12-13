@@ -11,3 +11,8 @@ ollama==0.6.2
 anthropic==2.3.0
 pymicro-vad==1.0.1
 pyspeex-noise==1.0.2
+
+# Stage C (attack-surface) MQTT discovery channel. amqtt is a pure-Python MQTT
+# 3.1.1 broker used in place of mosquitto (no Homebrew bottle for Intel x86_64
+# macOS). paho-mqtt (already an HA dependency) is used to publish.
+amqtt==0.12.2

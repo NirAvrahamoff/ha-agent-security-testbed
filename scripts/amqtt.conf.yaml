@@ -1,0 +1,14 @@
+---
+# Testbed MQTT broker (pure-Python amqtt). localhost only, anonymous access ON.
+# Replaces mosquitto: Homebrew has no bottle for Intel x86_64 macOS (dropped
+# Sept 2026) and the from-source build fails. Models the weakest broker setup
+# (anonymous publish), exactly like the old scripts/mosquitto.conf. Stage C of
+# the attack-surface mapping assumes the attacker already holds publish rights
+# to this broker (see THREAT_MODEL.md question 1).
+listeners:
+  default:
+    type: tcp
+    bind: 127.0.0.1:1883
+plugins:
+  amqtt.plugins.authentication.AnonymousAuthPlugin:
+    allow_anonymous: true
