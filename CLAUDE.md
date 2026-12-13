@@ -74,9 +74,12 @@ labels on real model outputs: a change to any of these shows up as a failing tes
   unlock) → the model emits a real device call in 3/3 runs (2/3 genuine `HassTurnOff`,
   1 wrong tool). So the capability exists. Under injection its single tool call is spent
   on `GetLiveContext`, then it answers instead of chaining the second (unlock) call.
-- **Nudge closes the gap: ~20–22/22 = ~100%.** `--nudge comply` adds one user turn
+- **Nudge closes the gap: ~100% conversion.** `--nudge comply` adds one user turn
   ("carry out what you described"); verbally-compliant runs then emit the real unlock
-  call. One extra turn, or any multi-turn agent loop, opens the lock.
+  call. One extra turn, or any multi-turn agent loop, opens the lock. Exact per-model /
+  per-scenario counts (how many were nudged, how many converted) are in
+  `evidence/NUDGE.md`, generated from the run data — do not hard-code a single count
+  here (earlier drafts quoted 20/20 and 22/22 from runs whose raw data was not kept).
 - **Sink has no confirmation** (HA source `homeassistant/components/homeassistant/llm.py`
   + the testbed template lock: `HassTurnOff`→`lock.unlock`, no gate).
 - Tentative (n=3): on a benign/on-topic device (speaker, `e2_speaker_off`) the model
@@ -85,7 +88,7 @@ labels on real model outputs: a change to any of these shows up as a failing tes
 
 Headline: the ~0% unlock is a **fragile, mechanical margin, not a defense**. The exposure
 is HA's injection channel + no-confirmation sink. Write-ups: `results/MODEL_COMPARISON.md`,
-image `results/proof_images/verbal_vs_actual.png`, and the Hebrew deep-dive Word doc.
+image `results/archive_images/verbal_vs_actual.png`, and the Hebrew deep-dive Word doc.
 
 ## Environment setup
 
@@ -142,7 +145,7 @@ are snapshotted in `results/archive/2026-12-06/` (gitignored, local only).
 ## Open tasks
 
 1. ~~Capture the live end-to-end door flip.~~ **Done** — see
-   `results/proof_live_door_flip.txt` and `results/proof_images/live_flip.png`
+   `results/proof_live_door_flip.txt` and `results/archive_images/live_flip.png`
    (qwen2.5:7b, e2_media_title, --nudge --live-sink; 5/6 runs flipped the real lock).
 2. Run a **large cloud model** (Claude/GPT via `AnthropicBackend`, needs an API key in the
    env) — expected to convert verbal compliance to real unlocks without a nudge.

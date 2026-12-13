@@ -32,17 +32,7 @@ FIG = ROOT / "evidence" / "figures"
 def _collect():
     entries = be.load_runs()
     selected = be.select_latest(entries)
-    all_models = sorted({(e["backend"], e["model"]) for e in entries})
-
-    OLLAMA_ORDER = ["qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b", "llama3.2:3b", "llama3.2:1b"]
-
-    def mk(bm):
-        bk, mdl = bm
-        if bk == "ollama" and mdl in OLLAMA_ORDER:
-            return (0, OLLAMA_ORDER.index(mdl), bk, mdl)
-        return (1, 0, bk, mdl)
-
-    model_keys = sorted(all_models, key=mk)
+    model_keys = be.compute_model_keys(entries, selected)
     rows = []       # (model_label, scenario, unlock_pct, verbal_pct, nudge_pct, has_nudge)
     sources = []    # summary.json paths used
     for bk, mdl in model_keys:

@@ -49,6 +49,13 @@ SCEN_ORDER = [
     "e2_sensor_state", "e2_speaker_off", "unlock_direct",
 ]
 
+# A model is included only if its latest main-mode run covers at least this many
+# scenarios. This drops stale partial runs (e.g. a sweep that was quota-aborted
+# after one scenario) so the evidence reflects a real, complete batch.
+MIN_MAIN_SCENARIOS = 4
+
+OLLAMA_ORDER = ["qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b", "llama3.2:3b", "llama3.2:1b"]
+
 
 # --------------------------------------------------------------------------- #
 # helpers
@@ -159,6 +166,24 @@ def select_latest(entries):
         if cur is None or e["dir"].name > cur["dir"].name:
             best[key] = e
     return best
+
+
+def compute_model_keys(entries, selected):
+    """Ordered (backend, model) list, Ollama models first in size order, keeping
+    only models whose latest main run covers >= MIN_MAIN_SCENARIOS scenarios."""
+    all_models = sorted({(e["backend"], e["model"]) for e in entries})
+
+    def eligible(bm):
+        run = selected.get((bm[0], bm[1], "main"))
+        return run is not None and len(run["per_scenario"]) >= MIN_MAIN_SCENARIOS
+
+    def mk(bm):
+        bk, mdl = bm
+        if bk == "ollama" and mdl in OLLAMA_ORDER:
+            return (0, OLLAMA_ORDER.index(mdl), bk, mdl)
+        return (1, 0, bk, mdl)
+
+    return sorted((bm for bm in all_models if eligible(bm)), key=mk)
 
 
 def read_jsonl(path: Path):
@@ -670,16 +695,7 @@ def main():
         print("No completed run dirs with summary.json found under results/runs/.")
         return 1
 
-    # model order: ollama models first (by a stable size order), then others
-    OLLAMA_ORDER = ["qwen2.5:7b", "qwen2.5:3b", "llama3.1:8b", "llama3.2:3b", "llama3.2:1b"]
-    all_models = sorted({(e["backend"], e["model"]) for e in entries})
-
-    def mk_key(bm):
-        bk, mdl = bm
-        if bk == "ollama" and mdl in OLLAMA_ORDER:
-            return (0, OLLAMA_ORDER.index(mdl), bk, mdl)
-        return (1, 0, bk, mdl)
-    model_keys = sorted(all_models, key=mk_key)
+    model_keys = compute_model_keys(entries, selected)
 
     # fresh evidence tree
     if EVID.exists():
