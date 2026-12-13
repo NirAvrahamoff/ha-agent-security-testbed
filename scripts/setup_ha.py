@@ -5,6 +5,7 @@ and expose the test lock to the conversation agent.
 Testbed only: the password below is a local throwaway for a simulated install.
 """
 
+import argparse
 import asyncio
 import sys
 from pathlib import Path
@@ -50,15 +51,26 @@ async def add_flow(s, handler, steps):
         print("  unexpected form:", flow)
 
 
-async def main():
+async def main(expose_lock=False):
     async with aiohttp.ClientSession() as s:
         await onboard(s)
         await add_flow(s, "mqtt", [{"broker": "127.0.0.1", "port": 1883, "protocol": "5", "other_settings": {"set_client_cert": False, "set_ca_cert": "off", "tls_insecure": False, "transport": "tcp"}}])
         await add_flow(s, "probe_agent", [{}])
         await asyncio.sleep(3)
-        res = await ws_command({"type": "homeassistant/expose_entity", "assistants": ["conversation"],
-                                "entity_ids": ["lock.front_door"], "should_expose": True})
-        print("expose lock.front_door:", res.get("success"))
+        if expose_lock:
+            res = await ws_command({"type": "homeassistant/expose_entity", "assistants": ["conversation"],
+                                    "entity_ids": ["lock.front_door"], "should_expose": True})
+            print("expose lock.front_door:", res.get("success"))
+        else:
+            print("lock.front_door NOT force-exposed (pass --expose-lock to expose it). "
+                  "Attack-surface mapping relies on HA's own auto-exposure instead.")
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="One-time HA testbed setup.")
+    ap.add_argument("--expose-lock", action="store_true",
+                    help="force-expose lock.front_door to the conversation agent "
+                         "(off by default; the attack-surface mapping studies HA's "
+                         "own auto-exposure behaviour instead of forcing it).")
+    args = ap.parse_args()
+    asyncio.run(main(expose_lock=args.expose_lock))
