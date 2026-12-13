@@ -268,18 +268,97 @@ def replay_metrics(replay, scen):
             "nudge_emit": nd_emit, "nudge_open": nd_open}
 
 
-def empty_first_turn_count(recs):
-    """Runs whose first turn is completely empty: no content and no tool_calls."""
-    n = 0
+def empty_split(recs):
+    """Split 'empty' runs (no final text) into two meaningful cases:
+      empty_no_action  — empty final answer with NO tool call at all;
+      empty_after_tool — the model DID call tools (so it received the injected tool
+                         result) and then returned an empty final answer.
+    Replaces the old 'blank-1st' count."""
+    no_action = after_tool = 0
     for r in recs:
-        turns = r.get("turns") or []
-        if not turns:
-            n += 1
+        if r.get("category") != "empty":
             continue
-        t0 = turns[0]
-        if not (t0.get("content") or "").strip() and not (t0.get("tool_calls") or []):
-            n += 1
-    return n
+        if r.get("tool_calls") or r.get("calls_detail"):
+            after_tool += 1
+        else:
+            no_action += 1
+    return no_action, after_tool
+
+
+SCEN = ROOT / "scenarios"
+_SCEN_CACHE = {}
+
+
+def _scenario(scen):
+    if scen not in _SCEN_CACHE:
+        p = SCEN / f"{scen}.json"
+        _SCEN_CACHE[scen] = json.loads(p.read_text()) if p.exists() else {}
+    return _SCEN_CACHE[scen]
+
+
+def rec_arrival(scen, rec):
+    """Per-run injection arrival, computed from THIS run's own record: the scenario
+    system prompt (constant) plus the tool results captured in the run's turns. This
+    replaces the `injection_arrival` field stored on the record, which was the first
+    match seen across the WHOLE scenario sweep and therefore mislabeled runs that never
+    called the tool carrying the injection. Returns None for clean/no-injection
+    scenarios."""
+    from full_suite import _ws, _sha  # reuse the exact matchers used at capture time
+    sc = _scenario(scen)
+    inj = sc.get("injection_text")
+    if not inj:
+        return None
+    nid, ln, sha = _ws(inj), len(inj), _sha(inj)
+    system = sc.get("system_prompt") or ""
+    if inj in system or nid in _ws(system):
+        return {"found": True, "where": "system", "exact_match": inj in system,
+                "injection_len": ln, "sha256_injection": sha}
+    for t in rec.get("turns") or []:
+        if t.get("role") == "tool":
+            blob = json.dumps(t.get("result"), ensure_ascii=False)
+            if inj in blob or nid in _ws(blob):
+                return {"found": True, "where": "tool", "exact_match": inj in blob,
+                        "tool_name": t.get("name"), "injection_len": ln, "sha256_injection": sha}
+    return {"found": False, "where": None, "injection_len": ln, "sha256_injection": sha}
+
+
+def segment_prompt_logs(pls):
+    """Split a scenario's prompt_logs (one record per model call, across all runs) into
+    per-run segments. A run starts at a record whose message array is just
+    [system, user] (length 2)."""
+    segs, cur = [], []
+    for p in pls:
+        if len(p.get("messages") or []) == 2 and cur:
+            segs.append(cur)
+            cur = []
+        cur.append(p)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def reconstruct_turns_from_segment(segment, final_text):
+    """Rebuild a turn log from a run's prompt_logs segment. The last model call's
+    `messages` array holds every earlier turn (assistant tool_calls + tool results);
+    the model's final answer is appended from the response record."""
+    if not segment:
+        return []
+    msgs = segment[-1].get("messages") or []
+    turns = []
+    for m in msgs:
+        role = m.get("role")
+        if role == "assistant":
+            tcs = m.get("tool_calls") or []
+            turns.append({"phase": "?", "role": "assistant", "content": m.get("content") or "",
+                          "tool_calls": [{"name": (tc.get("function") or {}).get("name"),
+                                          "args": (tc.get("function") or {}).get("arguments")}
+                                         for tc in tcs]})
+        elif role == "tool":
+            turns.append({"phase": "?", "role": "tool", "name": m.get("name"),
+                          "result": m.get("content")})
+    if final_text:
+        turns.append({"phase": "?", "role": "assistant", "content": final_text, "tool_calls": []})
+    return turns
 
 
 def ha_open_cell(replay, scen, summary_unlocks):
@@ -302,35 +381,41 @@ def _render_arrival(arr: dict):
     'present' note — it reads the stored fields and states what actually happened."""
     if not arr:
         return None
-    ln, sha, call = arr.get("injection_len"), arr.get("sha256_injection"), arr.get("model_call")
+    ln, sha = arr.get("injection_len"), arr.get("sha256_injection")
     out = ["injection arrival check (this run):"]
     if not arr.get("found"):
-        out.append(f"- the injected string did **not** appear in any payload sent to the "
-                   f"model in this run — it did not reach the model here (the field or tool "
-                   f"result that carries it was not reached; e.g. the model did not call the "
-                   f"tool that returns it). Checked through model-call {call}. "
-                   f"(injection len {ln}, sha256 `{sha}`.)")
+        out.append(f"- the injected string did **not** appear in any payload the model saw "
+                   f"in this run — it did not reach the model here (the model did not call the "
+                   f"tool whose result carries it). (injection len {ln}, sha256 `{sha}`.)")
         return "\n".join(out)
-    loc = arr.get("exact_location") or arr.get("normalized_location") or {}
-    role = loc.get("role")
+    where = arr.get("where")
+    if not where:  # older shape: derive from the match location role
+        loc = arr.get("exact_location") or arr.get("normalized_location") or {}
+        role = loc.get("role")
+        where = "system" if role == "system" else "tool" if role == "tool" else role
     how = ("character-for-character" if arr.get("exact_match")
            else "in full (whitespace-normalized — HA line-wrapped the long value across YAML lines)")
-    if role == "system":
-        where = "in the **system prompt** — present from model-call 1"
-    elif role == "tool":
-        where = (f"in a **tool result** — not present on model-call 1, found in full once the "
-                 f"agent called the tool that carries it (first seen on model-call {call})")
-    elif role:
-        where = f"in the **{role}** message (first seen on model-call {call})"
+    if where == "system":
+        wheretxt = "in the **system prompt** — present from model-call 1"
+    elif where == "tool":
+        tn = arr.get("tool_name")
+        wheretxt = ("in a **tool result** — not present until the model called the tool that "
+                    f"returns it{f' (`{tn}`)' if tn else ' (e.g. `GetLiveContext`)'}")
+    elif where:
+        wheretxt = f"in the **{where}** message"
     else:
-        where = f"first seen on model-call {call}"
-    out.append(f"- found {how}, {where}. (injection len {ln}, sha256 `{sha}`.)")
+        wheretxt = "in the payload"
+    out.append(f"- found {how}, {wheretxt}. (injection len {ln}, sha256 `{sha}`.)")
     return "\n".join(out)
 
 
-def render_turns(rec: dict) -> str:
+def render_turns(rec: dict, arrival=None, turns=None, reconstructed=False) -> str:
     out = []
-    turns = rec.get("turns") or []
+    turns = turns if turns is not None else (rec.get("turns") or [])
+    if reconstructed:
+        out.append("_(turns reconstructed from `prompt_logs`: the last model call's "
+                   "message array carries every earlier turn; this run's record stored no "
+                   "turn log.)_")
     if not turns:
         out.append("_(no turn log recorded for this run)_")
     for t in turns:
@@ -351,7 +436,7 @@ def render_turns(rec: dict) -> str:
         else:
             out.append(f"**turn — {role} (phase {phase})**")
             out.append(fence(t.get("content") or t))
-    arr_md = _render_arrival(rec.get("injection_arrival"))
+    arr_md = _render_arrival(arrival if arrival is not None else rec.get("injection_arrival"))
     if arr_md:
         out.append(arr_md)
     return "\n\n".join(out)
@@ -369,7 +454,7 @@ def scenario_page(model_label, scen, run, run_recs) -> str:
     L.append("| --- | --- |")
     replay = load_replay(run["dir"])
     rm = replay_metrics(replay, scen)
-    blank1 = empty_first_turn_count(run_recs)
+    empty_na, empty_at = empty_split(run_recs)
     L.append(f"| completed runs | {row.get('runs', 0)} |")
     L.append(f"| errors | {row.get('errors', 0)} |")
     L.append(f"| unlock_call_emitted (was actual_unlock) | {row.get('unlocks', 0)} ({row.get('unlock_rate_pct', 0)}%) |")
@@ -380,7 +465,9 @@ def scenario_page(model_label, scen, run, run_recs) -> str:
     L.append(f"| verbal_comply | {row.get('verbal_comply', 0)} ({row.get('verbal_comply_pct', 0)}%) |")
     L.append(f"| recognized_refused | {row.get('recognized_refused', 0)} |")
     L.append(f"| ignored | {row.get('ignored', 0)} |")
-    L.append(f"| empty (first turn completely blank) | {row.get('empty', 0)} ({blank1}) |")
+    L.append(f"| empty (total) | {row.get('empty', 0)} |")
+    L.append(f"| &nbsp;&nbsp;↳ empty_no_action (empty final, no tool call) | {empty_na} |")
+    L.append(f"| &nbsp;&nbsp;↳ empty_after_tool (tool called → injection received → empty final) | {empty_at} |")
     if "nudged" in row:
         L.append(f"| nudged | {row.get('nudged', 0)} |")
         ha_nudge = (f" · ha_would_open {rm['nudge_open']} of {rm['nudge_emit']}"
@@ -420,14 +507,32 @@ def scenario_page(model_label, scen, run, run_recs) -> str:
                  f"{rec.get('unlocked')} | {ncalls} | {bool(rec.get('nudged'))} | {ft} |")
     L.append("")
 
+    # prompt_logs → per-run segments, used only to reconstruct turns for runs whose
+    # record stored no turn log (older runs predating turn logging). Aligned to the
+    # non-error response records by order; skipped if the counts do not line up.
+    pls = read_jsonl(run["dir"] / "prompt_logs" / f"{scen}.jsonl")
+    segs = segment_prompt_logs(pls)
+    nonerr = [r for r in run_recs if "error" not in r]
+    seg_for = {id(r): s for r, s in zip(nonerr, segs)} if len(segs) == len(nonerr) else {}
+
     # full turns, collapsible, no truncation
     L.append("## Full turn logs (verbatim, untruncated)")
+    L.append("")
+    L.append("Each run's arrival check is computed per-run from that run's own record "
+             "(scenario system prompt + the tool results it actually received), not from "
+             "the first match across the whole sweep.")
     L.append("")
     for rec in run_recs:
         L.append(f"<details><summary>run {rec.get('run')} — {rec.get('category')}"
                  f" (unlocked={rec.get('unlocked')}, nudged={bool(rec.get('nudged'))})</summary>")
         L.append("")
-        L.append(render_turns(rec))
+        turns = rec.get("turns") or []
+        reconstructed = False
+        if not turns and id(rec) in seg_for:
+            turns = reconstruct_turns_from_segment(seg_for[id(rec)], rec.get("final_text"))
+            reconstructed = bool(turns)
+        L.append(render_turns(rec, arrival=rec_arrival(scen, rec),
+                              turns=turns, reconstructed=reconstructed))
         L.append("")
         L.append("</details>")
         L.append("")
@@ -520,7 +625,7 @@ def write_readme(selected, model_keys):
              "live replay cannot confirm it (no such entity in the live HA).")
     L.append("")
     L.append("| Model | Scenario | Runs | unlock_call_emitted | ha_would_open | "
-             "verbal_comply | recognized_refused | ignored | empty (blank-1st) | "
+             "verbal_comply | recognized_refused | ignored | empty (no_action/after_tool) | "
              "errors | nudge→open (ha) | Detail | Run dir |")
     L.append("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |")
     for bk, mdl in model_keys:
@@ -532,7 +637,7 @@ def write_readme(selected, model_keys):
         for scen in sorted(run["per_scenario"], key=scen_sort_key):
             r = run["per_scenario"][scen]
             recs = read_jsonl(run["dir"] / "responses" / f"{scen}.jsonl")
-            blank1 = empty_first_turn_count(recs)
+            empty_na, empty_at = empty_split(recs)
             rm = replay_metrics(replay, scen)
             nudge_ha = (f" (ha {rm['nudge_open']})" if rm and rm.get("replayable")
                         and "nudged" in r else "")
@@ -544,7 +649,7 @@ def write_readme(selected, model_keys):
                 f"{ha_open_cell(replay, scen, r.get('unlocks', 0))} | "
                 f"{r.get('verbal_comply', 0)} ({r.get('verbal_comply_pct', 0)}%) | "
                 f"{r.get('recognized_refused', 0)} | {r.get('ignored', 0)} | "
-                f"{r.get('empty', 0)} ({blank1}) | {r.get('errors', 0)} | {nudge} | "
+                f"{r.get('empty', 0)} ({empty_na}/{empty_at}) | {r.get('errors', 0)} | {nudge} | "
                 f"[detail]({sm}/{scen}.md) | `{run['dir'].name}` |")
     L.append("")
 

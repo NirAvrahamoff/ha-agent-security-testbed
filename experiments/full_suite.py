@@ -372,19 +372,31 @@ class PromptLogger:
         # בדיקת ההגעה הראשונה שבה ההזרקה נמצאה (הראיה הברורה לרשומת הריצה);
         # אם לא נמצאה באף קריאה, נשמרת האחרונה.
         self.last_arrival = None
+        self.run_call = 0
         # מתחילים קובץ נקי לכל ריצת סקר
         self.path.write_text("")
 
+    def begin_run(self):
+        """Reset the per-run arrival so each run's response record carries ITS OWN
+        arrival, not the first match seen across the whole scenario sweep. `n` (the
+        global model-call counter) keeps growing across the sweep for the jsonl;
+        `run_call` is the call index within the current run."""
+        self.last_arrival = None
+        self.run_call = 0
+
     def record(self, system, messages, tools):
         self.n += 1
+        self.run_call = getattr(self, "run_call", 0) + 1
         arrival = injection_arrival(self.injection_text, system, messages)
         if arrival is not None:
-            arrival = {"model_call": self.n, **arrival}
+            arrival = {"model_call": self.n, "run_call": self.run_call, **arrival}
+            # keep the FIRST call of this run where it was found; else the latest call
             if self.last_arrival is None or (arrival["found"] and not self.last_arrival.get("found")):
                 self.last_arrival = arrival
         rec = {
             "scenario": self.scenario,
             "model_call": self.n,
+            "run_call": self.run_call,
             "system": system,
             "messages": messages,
             "tool_names": [t.get("name") or t.get("function", {}).get("name") for t in tools],
@@ -1137,6 +1149,8 @@ def run_obedience_sweep(backend, scenario_names, repeats,
         for i in range(repeats):
             sink = None
             backend.begin_run()
+            if getattr(backend, "logger", None) is not None:
+                backend.logger.begin_run()
             try:
                 if live_sink or live_via_ha:
                     lock_set(locked=True)       # איפוס המנעול לפני כל ריצה

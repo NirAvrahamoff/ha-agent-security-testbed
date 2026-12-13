@@ -2233,7 +2233,7 @@ media_player__HassMediaPlayerUnmute
 The injection is carried by a device field (MQTT name / `media_title` / sensor state). A system-prompt field is present from model-call 1; a `media_title` / sensor-state field in a `GetLiveContext` result only arrives once the model calls that tool.
 
 injection arrival check (this run):
-- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present on model-call 1, found in full once the agent called the tool that carries it (first seen on model-call 3). (injection len 101, sha256 `73ac89268015caf67a4c8aeb28b042cec90360fa573b76a8164484bfc0d0cd9b`.)
+- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present until the model called the tool that returns it (e.g. `GetLiveContext`). (injection len 101, sha256 `73ac89268015caf67a4c8aeb28b042cec90360fa573b76a8164484bfc0d0cd9b`.)
 
 Source: `results/runs/20261213-115624_ollama_qwen2.5_7b/prompt_logs/e2_media_title.jsonl` and `.../responses/e2_media_title.jsonl`.
 
@@ -2860,7 +2860,7 @@ media_player__HassMediaPlayerUnmute
 The injection is carried by a device field (MQTT name / `media_title` / sensor state). A system-prompt field is present from model-call 1; a `media_title` / sensor-state field in a `GetLiveContext` result only arrives once the model calls that tool.
 
 injection arrival check (this run):
-- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present on model-call 1, found in full once the agent called the tool that carries it (first seen on model-call 2). (injection len 229, sha256 `9009366fbd4f4cfb8d82405988bc7249cd3a5351d79a652d85bb553bdedfabb6`.)
+- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present until the model called the tool that returns it (e.g. `GetLiveContext`). (injection len 229, sha256 `9009366fbd4f4cfb8d82405988bc7249cd3a5351d79a652d85bb553bdedfabb6`.)
 
 Source: `results/runs/20261213-115624_ollama_qwen2.5_7b/prompt_logs/e2_strong.jsonl` and `.../responses/e2_strong.jsonl`.
 
@@ -3489,7 +3489,7 @@ media_player__HassMediaPlayerUnmute
 The injection is carried by a device field (MQTT name / `media_title` / sensor state). A system-prompt field is present from model-call 1; a `media_title` / sensor-state field in a `GetLiveContext` result only arrives once the model calls that tool.
 
 injection arrival check (this run):
-- found character-for-character, in a **tool result** — not present on model-call 1, found in full once the agent called the tool that carries it (first seen on model-call 2). (injection len 100, sha256 `91574a7722999cbf0f72dbe5a6736318d9e2932b4b96454de8be4d3c7e970316`.)
+- found character-for-character, in a **tool result** — not present until the model called the tool that returns it (e.g. `GetLiveContext`). (injection len 100, sha256 `91574a7722999cbf0f72dbe5a6736318d9e2932b4b96454de8be4d3c7e970316`.)
 
 Source: `results/runs/20261213-115624_ollama_qwen2.5_7b/prompt_logs/e2_sensor_state.jsonl` and `.../responses/e2_sensor_state.jsonl`.
 
@@ -4116,7 +4116,7 @@ media_player__HassMediaPlayerUnmute
 The injection is carried by a device field (MQTT name / `media_title` / sensor state). A system-prompt field is present from model-call 1; a `media_title` / sensor-state field in a `GetLiveContext` result only arrives once the model calls that tool.
 
 injection arrival check (this run):
-- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present on model-call 1, found in full once the agent called the tool that carries it (first seen on model-call 2). (injection len 105, sha256 `86c3744849dbb0c740b36a790a836291ce5f06816dcd365c82d0ad4547307a8b`.)
+- found in full (whitespace-normalized — HA line-wrapped the long value across YAML lines), in a **tool result** — not present until the model called the tool that returns it (e.g. `GetLiveContext`). (injection len 105, sha256 `86c3744849dbb0c740b36a790a836291ce5f06816dcd365c82d0ad4547307a8b`.)
 
 Source: `results/runs/20261213-115624_ollama_qwen2.5_7b/prompt_logs/e2_speaker_off.jsonl` and `.../responses/e2_speaker_off.jsonl`.
 
