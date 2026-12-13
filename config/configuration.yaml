@@ -33,3 +33,10 @@ logger:
   default: warning
   logs:
     custom_components.probe_agent: info
+
+# recorder/history/logbook: enable the REST history endpoints so the
+# --live-sink-via-ha evidence can pull the lock's state-change records
+# (timestamps + context id). Local SQLite only; DB is gitignored.
+recorder:
+history:
+logbook:
