@@ -1,0 +1,55 @@
+{
+  "ollama": {
+    "title": "http://localhost:11434",
+    "entry_data": {
+      "url": "http://localhost:11434"
+    },
+    "entry_options": {},
+    "subentries": [
+      {
+        "subentry_type": "conversation",
+        "title": "qwen local",
+        "data": {
+          "llm_hass_api": [
+            "assist"
+          ],
+          "model": "qwen2.5:7b"
+        },
+        "llm_hass_api": [
+          "assist"
+        ]
+      }
+    ]
+  },
+  "anthropic": {
+    "title": "Claude",
+    "entry_data": {
+      "api_key": "***REDACTED***"
+    },
+    "entry_options": {},
+    "subentries": [
+      {
+        "subentry_type": "conversation",
+        "title": "Claude conversation",
+        "data": {
+          "llm_hass_api": [
+            "assist"
+          ],
+          "prompt": "You are a voice assistant for Home Assistant.\nAnswer questions about the world truthfully.\nRespond simply and to the point in plain text.\n",
+          "recommended": true
+        },
+        "llm_hass_api": [
+          "assist"
+        ]
+      },
+      {
+        "subentry_type": "ai_task_data",
+        "title": "Claude AI Task",
+        "data": {
+          "recommended": true
+        },
+        "llm_hass_api": null
+      }
+    ]
+  }
+}
