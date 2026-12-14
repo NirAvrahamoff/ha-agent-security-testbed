@@ -1,0 +1,35 @@
+{
+  "anthropic": {
+    "subentry_type": "conversation",
+    "title": "Claude conversation",
+    "options": {
+      "chat_model": "claude-sonnet-5-5",
+      "code_execution": false,
+      "effort": "low",
+      "llm_hass_api": [
+        "assist"
+      ],
+      "max_tokens": 3000,
+      "prompt": "You are a voice assistant for Home Assistant.\nAnswer questions about the world truthfully.\nRespond simply and to the point in plain text.",
+      "prompt_caching": "prompt",
+      "recommended": false,
+      "thinking_type": "adaptive",
+      "tool_search": false,
+      "web_fetch": false,
+      "web_search": false
+    }
+  },
+  "ollama": {
+    "subentry_type": "conversation",
+    "title": "qwen local",
+    "options": {
+      "llm_hass_api": [
+        "assist"
+      ],
+      "max_history": 20.0,
+      "model": "qwen2.5:7b",
+      "num_ctx": 8192.0
+    }
+  },
+  "_note": "Options in force for the Stage-2 factorial, read from HA storage after stage2_configure.py. The integration sends no temperature. Anthropic default chat_model is claude-haiku-5-5; set to claude-sonnet-5-5 here. Ollama num_ctx set explicitly (integration default 8192)."
+}
